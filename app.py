@@ -187,12 +187,64 @@ def create_app():
 
 
 if __name__ == '__main__':
-    from db import init_db
-    init_db()
-    app = create_app()
-    logger.info("=" * 60)
-    logger.info("  Echo started!")
-    logger.info("  API: http://localhost:5001/api")
-    logger.info("  Web: http://localhost:5001")
-    logger.info("=" * 60)
-    app.run(host='0.0.0.0', port=5001, debug=False, threaded=True)
+    # ---- 启动保护 & SkyWalking APM 接入（仅直接启动时启用，pytest 导入不受影响） ----
+    import os as _os
+    import socket as _socket
+
+    _PORT = 5001
+
+    def _tcp_up(host, port, timeout=0.5):
+        try:
+            with _socket.create_connection((host, port), timeout=timeout):
+                return True
+        except OSError:
+            return False
+
+    # 端口已被占用：多半是本服务已在运行，直接给出提示并退出，避免双实例抢端口
+    if _tcp_up('127.0.0.1', _PORT):
+        logger.info(f'端口 {_PORT} 已有服务在监听，Echo 已在运行，无需重复启动 -> http://localhost:{_PORT}')
+        raise SystemExit(0)
+
+    # 仅当本机 SkyWalking OAP 在线时才加载 agent；collector 未运行时静默跳过，不产生任何报错
+    _SW_BACKEND = _os.environ.get('SKYWALKING_BACKEND', '127.0.0.1:11800')
+    _SW_SWITCH = _os.environ.get('SKYWALKING_ENABLED', '').strip().lower()
+    _sw_host, _, _sw_port = _SW_BACKEND.partition(':')
+
+    if _SW_SWITCH in ('0', 'off', 'false', 'no'):
+        pass
+    elif _SW_SWITCH in ('1', 'on', 'true', 'yes') or _tcp_up(_sw_host, int(_sw_port or 11800)):
+        try:
+            from skywalking import agent as sw_agent, config as sw_config
+            sw_config.init(
+                agent_collector_backend_services=_SW_BACKEND,
+                agent_name='echo-knowledge-base',
+                agent_instance_name='echo-5001',
+            )
+            sw_agent.start()
+            logger.info(f'SkyWalking agent 已启动 -> {_SW_BACKEND}')
+        except Exception as e:
+            logger.warning(f'SkyWalking agent 启动失败（不影响业务）: {e}')
+
+    try:
+        from db import init_db
+        init_db()
+        app = create_app()
+        logger.info("=" * 60)
+        logger.info("  Echo started!")
+        logger.info("  API: http://localhost:5001/api")
+        logger.info("  Web: http://localhost:5001")
+        logger.info("=" * 60)
+        app.run(host='0.0.0.0', port=_PORT, debug=False, threaded=True)
+    except SystemExit:
+        raise
+    except BaseException:
+        # 启动阶段任何异常都落盘，便于排查（服务台控制台可能已关闭）
+        import traceback
+        try:
+            _os.makedirs('temp', exist_ok=True)
+            with open(_os.path.join('temp', 'startup_error.log'), 'a', encoding='utf-8') as f:
+                f.write('\n' + '=' * 60 + '\n')
+                f.write(traceback.format_exc())
+        except OSError:
+            pass
+        raise

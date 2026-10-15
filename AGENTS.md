@@ -5,6 +5,10 @@
 pip install -r requirements.txt
 python app.py          # http://localhost:5001
 ```
+- Port already in use → prints「Echo 已在运行」and exits (no duplicate instance)
+- SkyWalking agent loads **only if OAP is reachable** (default `127.0.0.1:11800`); otherwise silently skipped — no error spam
+- Env switches: `SKYWALKING_ENABLED=0/1` (force off/on), `SKYWALKING_BACKEND` (OAP address)
+- Startup exceptions are appended to `temp/startup_error.log`
 
 ## Commands
 ```bash
@@ -56,3 +60,4 @@ pytest -q --cov --cov-report=term-missing  # 全量 + 覆盖率
 - Prometheus metrics at `/metrics` endpoint
 - CORS allows localhost:5001, localhost:5173
 - 16MB upload limit enforced
+- SkyWalking init lives in `__main__` with a reachability probe (v2.6.9) — never call `sw_agent.start()` unconditionally at import time (tests import `app` and would inherit background-thread noise)

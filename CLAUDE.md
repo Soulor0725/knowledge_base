@@ -1,7 +1,7 @@
 # 智慧管理中心 (Echo) — 单用户 Flask + 原生JS SPA，SQLite
 
 ## 命令
-python app.py              # :5001
+python app.py              # :5001（端口被占用提示「已在运行」并退出；SkyWalking 仅 OAP 在线才加载，`SKYWALKING_ENABLED` 可强制开关）
 pip install -r requirements.txt
 pytest -m p0 -q            # P0 smoke（需服务运行中，最快反馈）
 pytest tests/test_overtime.py -q  # 单模块回归

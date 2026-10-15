@@ -5,8 +5,8 @@
 
 ## 当前版本
 
-**v2.6.8**
-> 订单来源独立模块，从销售报表分离为独立入口。
+**v2.6.9**
+> 启动加固：SkyWalking 条件加载（collector 未启动不再报错）、端口 5001 占用保护、启动异常落盘。
 
 ## ✨ 功能特性
 
@@ -109,6 +109,12 @@ pip install -r requirements.txt
 ```bash
 python app.py
 ```
+
+> **启动说明（v2.6.9）**：
+> - 端口 5001 已被占用时，会提示「Echo 已在运行」并退出，不会重复启动双实例
+> - SkyWalking OAP（`127.0.0.1:11800`）未启动时自动跳过 APM 接入，不产生任何报错，业务不受影响
+> - `SKYWALKING_ENABLED=0/1` 可强制禁用/启用 APM，`SKYWALKING_BACKEND` 自定义 OAP 地址
+> - 启动阶段异常会追加写入 `temp/startup_error.log`，便于排查
 
 #### 方法 2：使用批处理脚本
 

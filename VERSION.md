@@ -2,11 +2,28 @@
 
 ## 当前版本
 
-**v2.6.8**
+**v2.6.9**
 
 ---
 
 ## 版本历史
+
+---
+
+### v2.6.9 - 2026-10-15
+
+#### 🐛 启动加固（SkyWalking / 端口保护）
+- **SkyWalking 条件加载**：`python app.py` 启动时先探测 OAP（`127.0.0.1:11800`）是否在线
+  - collector 未启动 → 静默跳过，不加载 agent，彻底消除 `Connection refused` 后台线程错误刷屏（v2.6.8 引入 APM 后的启动报错问题）
+  - collector 在线 → 自动加载 agent，业务代码零改动
+  - 环境变量：`SKYWALKING_ENABLED=0/1` 强制禁用/启用，`SKYWALKING_BACKEND` 自定义 OAP 地址
+- **端口 5001 占用保护**：启动时检测端口已有服务监听，打印「Echo 已在运行」提示并退出，避免双实例抢端口导致行为异常
+- **启动异常落盘**：启动阶段任何异常追加写入 `temp/startup_error.log`，控制台关闭后仍可排查
+- **依赖**：`requirements.txt` 新增 `apache-skywalking==1.3.0`
+
+#### 📚 新增文档
+- `docs/PROMETHEUS_SKYWALKING_SETUP.md` — Prometheus + SkyWalking 搭建与告警配置
+- `docs/PERFORMANCE_TESTING_ROADMAP.md` — 性能测试学习路线（压测 + 监控 + 调优全链路）
 
 ---
 
