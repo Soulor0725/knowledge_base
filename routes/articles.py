@@ -418,3 +418,89 @@ def upload_file():
     file.save(filepath)
     url = f"/static/uploads/{filename}"
     return jsonify({'url': url, 'filename': filename})
+
+
+# ── 工作日报：按月统计本月所做事项 ──
+
+def _parse_daily_items(content):
+    """把一篇日报内容拆成 [(分组, 事项)]，识别数字/短横线编号行。
+
+    日报内容为自由文本，常见格式：
+        1 事项A
+        2 事项B
+    或
+        项目标题：
+        1 事项A
+    """
+    items = []
+    group = ''
+    for raw_line in (content or '').splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        # 数字编号：1 xxx / 1. xxx / 1、xxx / 1）xxx
+        m = re.match(r'^(\d{1,3})\s*[.、．,，)）]?\s*(\S.*)$', line)
+        if m:
+            items.append({'group': group, 'text': m.group(2).strip()})
+            continue
+        # 短横线/星号/圆点编号
+        m = re.match(r'^[-*•·]\s+(.+)$', line)
+        if m:
+            items.append({'group': group, 'text': m.group(1).strip()})
+            continue
+        # 非编号行：以冒号结尾视为分组标题，否则拼接到上一条事项（处理被硬换行拆开的事项）
+        if line.endswith((':', '：')):
+            group = line.rstrip('：:').strip()
+        elif items:
+            items[-1]['text'] = f"{items[-1]['text']} {line}".strip()
+    return items
+
+
+def _extract_daily_date(title, created_at):
+    """从日报标题解析日期（标题形如 2026-12-16 / 2026-12-1），失败则回退 created_at。"""
+    m = re.search(r'(\d{4})-(\d{1,2})-(\d{1,2})', title or '')
+    if m:
+        return f"{int(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+    return (created_at or '')[:10]
+
+
+@articles_bp.route('/articles/monthly-summary', methods=['GET'])
+@login_required
+def monthly_summary():
+    """按月汇总工作日报所做事项。"""
+    now = datetime.now()
+    year = request.args.get('year', now.year, type=int)
+    month = request.args.get('month', now.month, type=int)
+    if not (2000 <= year <= 2100) or not (1 <= month <= 12):
+        return jsonify({'error': '年月参数不合法'}), 400
+
+    start = f'{year:04d}-{month:02d}-01'
+    end = f'{year + 1:04d}-01-01' if month == 12 else f'{year:04d}-{month + 1:02d}-01'
+
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute('''
+        SELECT id, title, content, created_at
+        FROM articles
+        WHERE user_id = ? AND category = '工作日报' AND is_draft = 0
+    ''', (g.user_id,))
+
+    daily = []
+    for row in cursor.fetchall():
+        d = _extract_daily_date(row['title'], row['created_at'])
+        if not (start <= d < end):
+            continue
+        daily.append({
+            'date': d,
+            'title': row['title'],
+            'items': _parse_daily_items(row['content']),
+        })
+    daily.sort(key=lambda x: x['date'], reverse=True)
+
+    return jsonify({
+        'year': year,
+        'month': month,
+        'days': len(daily),
+        'total_items': sum(len(d['items']) for d in daily),
+        'daily': daily,
+    })

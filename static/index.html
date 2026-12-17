@@ -1616,6 +1616,9 @@
                 <div class="stat-item">日报 <span id="statArticles">0</span></div>
                 <div class="stat-item">收藏 <span id="statFavorites">0</span></div>
                 <div class="stat-item">浏览 <span id="statViews">0</span></div>
+                <div class="stat-item" onclick="openMonthlyStats()" style="cursor:pointer;" title="按月统计本月所做事项">
+                    <i class="fa fa-bar-chart" style="color:#60a5fa;"></i> <span>本月事项统计</span>
+                </div>
             </div>
             <div class="toolbar">
                 <div class="search-box">
@@ -2010,6 +2013,23 @@
                     <button type="button" class="btn btn-secondary" onclick="saveArticle(event)">保存</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <div id="monthlyStatsModal" class="modal">
+        <div class="modal-content" style="max-width: 720px;">
+            <div class="modal-header">
+                <h2>本月事项统计</h2>
+                <button class="close-btn" onclick="closeModal('monthlyStatsModal')"><i class="fa fa-times"></i></button>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+                <button class="btn btn-secondary" onclick="shiftMonthlyStats(-1)"><i class="fa fa-chevron-left"></i> 上月</button>
+                <span id="monthlyStatsPeriod" style="color:#f8fafc;font-size:16px;font-weight:600;">本月</span>
+                <button class="btn btn-secondary" onclick="shiftMonthlyStats(1)">下月 <i class="fa fa-chevron-right"></i></button>
+                <button class="btn btn-secondary" onclick="resetMonthlyStats()" style="margin-left:auto;">回到本月</button>
+            </div>
+            <div id="monthlyStatsSummary" style="display:flex;gap:12px;margin-bottom:20px;"></div>
+            <div id="monthlyStatsBody" style="max-height:60vh;overflow:auto;"></div>
         </div>
     </div>
 
@@ -5794,6 +5814,83 @@ function openProfileModal() {
                     checkAuth();
                 }
             }
+        }
+
+        // ── 工作日报：按月统计本月所做事项 ──
+        let monthlyStatsYear = new Date().getFullYear();
+        let monthlyStatsMonth = new Date().getMonth() + 1;
+
+        async function openMonthlyStats() {
+            const now = new Date();
+            monthlyStatsYear = now.getFullYear();
+            monthlyStatsMonth = now.getMonth() + 1;
+            document.getElementById('monthlyStatsModal').classList.add('active');
+            document.body.style.overflow = 'hidden';
+            await loadMonthlyStats();
+        }
+
+        function shiftMonthlyStats(delta) {
+            monthlyStatsMonth += delta;
+            if (monthlyStatsMonth < 1) { monthlyStatsMonth = 12; monthlyStatsYear--; }
+            if (monthlyStatsMonth > 12) { monthlyStatsMonth = 1; monthlyStatsYear++; }
+            loadMonthlyStats();
+        }
+
+        function resetMonthlyStats() {
+            const now = new Date();
+            monthlyStatsYear = now.getFullYear();
+            monthlyStatsMonth = now.getMonth() + 1;
+            loadMonthlyStats();
+        }
+
+        async function loadMonthlyStats() {
+            document.getElementById('monthlyStatsPeriod').textContent = `${monthlyStatsYear}年${monthlyStatsMonth}月`;
+            const summaryEl = document.getElementById('monthlyStatsSummary');
+            const bodyEl = document.getElementById('monthlyStatsBody');
+            summaryEl.innerHTML = '';
+            bodyEl.innerHTML = '<div class="empty-state-card"><i class="fa fa-spinner fa-spin"></i><p>加载中...</p></div>';
+            try {
+                const response = await fetchWithTimeout(`${API_URL}/articles/monthly-summary?year=${monthlyStatsYear}&month=${monthlyStatsMonth}`, {
+                    headers: getAuthHeaders()
+                });
+                if (!response.ok) throw new Error('加载统计失败');
+                const data = await response.json();
+                renderMonthlyStats(data);
+            } catch (error) {
+                console.error('加载本月事项统计失败:', error);
+                bodyEl.innerHTML = `<div class="empty-state-card"><i class="fa fa-exclamation-circle"></i><p>加载失败：${escapeHtml(error.message)}</p></div>`;
+            }
+        }
+
+        function renderMonthlyStats(data) {
+            const summaryEl = document.getElementById('monthlyStatsSummary');
+            const bodyEl = document.getElementById('monthlyStatsBody');
+            summaryEl.innerHTML = `
+                <div class="stat-item" style="flex:1;justify-content:center;">工作天数 <span>${data.days || 0}</span></div>
+                <div class="stat-item" style="flex:1;justify-content:center;">事项总数 <span>${data.total_items || 0}</span></div>
+            `;
+            const daily = data.daily || [];
+            if (daily.length === 0) {
+                bodyEl.innerHTML = '<div class="empty-state-card"><i class="fa fa-calendar"></i><p>本月暂无工作日报</p></div>';
+                return;
+            }
+            bodyEl.innerHTML = daily.map(d => {
+                const itemCount = (d.items || []).length;
+                const itemsHtml = itemCount
+                    ? '<ul style="list-style:none;margin:8px 0 0;padding:0;">' + d.items.map(it => `
+                        <li style="padding:6px 0;border-bottom:1px dashed rgba(148,163,184,0.1);color:#cbd5e1;font-size:13px;line-height:1.6;">
+                            ${it.group ? `<span style="color:#60a5fa;font-weight:600;">${escapeHtml(it.group)}：</span>` : ''}${escapeHtml(it.text)}
+                        </li>`).join('') + '</ul>'
+                    : '<p style="color:#64748b;font-size:12px;margin:6px 0 0;">无事项</p>';
+                return `
+                <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(148,163,184,0.12);border-radius:12px;padding:14px 16px;margin-bottom:12px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;">
+                        <span style="color:#f8fafc;font-weight:600;font-size:14px;">${escapeHtml(d.date)}</span>
+                        <span style="color:#64748b;font-size:12px;">${itemCount} 项</span>
+                    </div>
+                    ${itemsHtml}
+                </div>`;
+            }).join('');
         }
 
         function openModal(id) {
