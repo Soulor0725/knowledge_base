@@ -448,11 +448,11 @@ def _parse_daily_items(content):
         if m:
             items.append({'group': group, 'text': m.group(1).strip()})
             continue
-        # 非编号行：以冒号结尾视为分组标题，否则拼接到上一条事项（处理被硬换行拆开的事项）
+        # 非编号行：以冒号结尾视为分组标题，否则视为一个独立事项（兼容无编号的纯文本日报）
         if line.endswith((':', '：')):
             group = line.rstrip('：:').strip()
-        elif items:
-            items[-1]['text'] = f"{items[-1]['text']} {line}".strip()
+        else:
+            items.append({'group': group, 'text': line})
     return items
 
 
