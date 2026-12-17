@@ -151,6 +151,41 @@ class TestOvertimeSmoke:
 
 @pytest.mark.p0
 @pytest.mark.smoke
+class TestMonthlySummarySmoke:
+    """工作日报「本月事项统计」冒烟（依赖 root 的「工作日报」分类）"""
+
+    def test_monthly_summary(self, admin_auth, client):
+        # 用固定日期创建一篇带编号事项的日报，避免与已有数据冲突
+        r = client.post(f'{BASE}/articles', headers=admin_auth, json={
+            'title': '2026-12-31 工作日报',
+            'content': '1 需求评审\n2 写代码\n3 测试',
+            'category': '工作日报'
+        })
+        assert r.status_code == 201, r.text
+        aid = r.json()['id']
+        try:
+            r = client.get(f'{BASE}/articles/monthly-summary?year=2026&month=12', headers=admin_auth)
+            assert r.status_code == 200, r.text
+            data = r.json()
+            dates = [d['date'] for d in data['daily']]
+            assert '2026-12-31' in dates
+            day = next(d for d in data['daily'] if d['date'] == '2026-12-31')
+            texts = [it['text'] for it in day['items']]
+            assert '需求评审' in texts and '写代码' in texts and '测试' in texts
+        finally:
+            client.delete(f'{BASE}/articles/{aid}', headers=admin_auth)
+
+    def test_monthly_summary_no_auth_401(self, client):
+        r = client.get(f'{BASE}/articles/monthly-summary?year=2026&month=12')
+        assert r.status_code == 401
+
+    def test_monthly_summary_bad_param_400(self, auth, client):
+        r = client.get(f'{BASE}/articles/monthly-summary?year=2026&month=13', headers=auth)
+        assert r.status_code == 400
+
+
+@pytest.mark.p0
+@pytest.mark.smoke
 class TestAuthEdgeCases:
     """鉴权边界（不依赖 auth fixture）"""
 
