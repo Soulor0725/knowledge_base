@@ -5877,9 +5877,9 @@ function openProfileModal() {
             bodyEl.innerHTML = daily.map(d => {
                 const itemCount = (d.items || []).length;
                 const itemsHtml = itemCount
-                    ? '<ul style="list-style:none;margin:8px 0 0;padding:0;">' + d.items.map(it => `
+                    ? '<ul style="list-style:none;margin:8px 0 0;padding:0;">' + d.items.map((it, idx) => `
                         <li style="padding:6px 0;border-bottom:1px dashed rgba(148,163,184,0.1);color:#cbd5e1;font-size:13px;line-height:1.6;">
-                            ${it.group ? `<span style="color:#60a5fa;font-weight:600;">${escapeHtml(it.group)}：</span>` : ''}${escapeHtml(it.text)}
+                            <span style="color:#60a5fa;font-weight:600;margin-right:6px;">${idx + 1}.</span>${it.group ? `<span style="color:#60a5fa;font-weight:600;">${escapeHtml(it.group)}：</span>` : ''}${escapeHtml(it.text)}
                         </li>`).join('') + '</ul>'
                     : '<p style="color:#64748b;font-size:12px;margin:6px 0 0;">无事项</p>';
                 return `
