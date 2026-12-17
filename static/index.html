@@ -5866,7 +5866,6 @@ function openProfileModal() {
             const summaryEl = document.getElementById('monthlyStatsSummary');
             const bodyEl = document.getElementById('monthlyStatsBody');
             summaryEl.innerHTML = `
-                <div class="stat-item" style="flex:1;justify-content:center;">工作天数 <span>${data.days || 0}</span></div>
                 <div class="stat-item" style="flex:1;justify-content:center;">事项总数 <span>${data.total_items || 0}</span></div>
             `;
             const daily = data.daily || [];
