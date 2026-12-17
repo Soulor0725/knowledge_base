@@ -17,9 +17,13 @@
   - 后端新增 `GET /api/articles/monthly-summary`，解析日报内容中的编号事项（数字编号 `1.` / `1、` / `1）`、短横线 `-`、圆点 `•` 及无编号纯文本），按标题日期归入对应月份
   - 日报日期优先从标题解析（如 `2026-12-16`），无标题日期时回退到创建时间
   - 弹窗支持「上月 / 下月 / 回到本月」切换，按日倒序展示每天的事项列表，事项前加序号，识别分组标题（冒号结尾行）并在事项前标注
+- **本月事项统计按月导出**：弹窗新增「导出」按钮，将当前所选月份的事项导出为 CSV
+  - 后端新增 `GET /api/articles/monthly-summary/export`，复用同一套年月参数与汇总逻辑，输出列 `序号 / 日期 / 分组 / 事项`
+  - 沿用既有 CSV 导出约定：GBK 编码、`text/csv`、`Content-Disposition` 附件下载，文件名 `monthly_summary_YYYYMM.csv`
+  - 无数据返回 404、非法年月 400、未授权 401
 
 #### 🧪 测试
-- `tests/test_smoke.py` 新增 `TestMonthlySummarySmoke`，覆盖月度汇总接口的 200 正常返回、401 未授权、400 非法月份参数
+- `tests/test_smoke.py` 新增 `TestMonthlySummarySmoke`，覆盖月度汇总接口与导出接口的 200 正常返回、401 未授权、400 非法月份参数、404 空数据
 
 ---
 

@@ -183,6 +183,32 @@ class TestMonthlySummarySmoke:
         r = client.get(f'{BASE}/articles/monthly-summary?year=2026&month=13', headers=auth)
         assert r.status_code == 400
 
+    def test_monthly_summary_export(self, admin_auth, client):
+        r = client.post(f'{BASE}/articles', headers=admin_auth, json={
+            'title': '2026-12-31 工作日报',
+            'content': '1 需求评审\n2 写代码\n3 测试',
+            'category': '工作日报'
+        })
+        assert r.status_code == 201, r.text
+        aid = r.json()['id']
+        try:
+            r = client.get(f'{BASE}/articles/monthly-summary/export?year=2026&month=12', headers=admin_auth)
+            assert r.status_code == 200, r.text
+            assert 'text/csv' in r.headers['Content-Type']
+            text = r.content.decode('gbk')
+            assert '序号,日期,分组,事项' in text
+            assert '需求评审' in text and '写代码' in text and '测试' in text
+        finally:
+            client.delete(f'{BASE}/articles/{aid}', headers=admin_auth)
+
+    def test_monthly_summary_export_no_auth_401(self, client):
+        r = client.get(f'{BASE}/articles/monthly-summary/export?year=2026&month=12')
+        assert r.status_code == 401
+
+    def test_monthly_summary_export_empty_404(self, admin_auth, client):
+        r = client.get(f'{BASE}/articles/monthly-summary/export?year=2026&month=1', headers=admin_auth)
+        assert r.status_code == 404
+
 
 @pytest.mark.p0
 @pytest.mark.smoke

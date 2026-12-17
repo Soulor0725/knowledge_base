@@ -1,15 +1,17 @@
 """文章路由模块"""
 import re
 import os
+import io
+import csv
 import sqlite3
 import logging
 from datetime import datetime, timezone
 from werkzeug.utils import secure_filename
-from flask import request, jsonify, g
+from flask import request, jsonify, g, Response
 from routes import articles_bp
 from config import ALLOWED_EXTENSIONS, ALLOWED_MIME_TYPES, UPLOAD_FOLDER
 from db import get_db
-from utils import safe_get_json, safe_commit, clamp_pagination
+from utils import safe_get_json, safe_commit, clamp_pagination, sanitize_csv_field
 from auth_utils import login_required
 from cache import (get_cached, set_cached, invalidate_stats, invalidate_tags,
                    _stats_cache, _stats_cache_time, _tags_cache, _tags_cache_time,
@@ -464,16 +466,8 @@ def _extract_daily_date(title, created_at):
     return (created_at or '')[:10]
 
 
-@articles_bp.route('/articles/monthly-summary', methods=['GET'])
-@login_required
-def monthly_summary():
-    """按月汇总工作日报所做事项。"""
-    now = datetime.now()
-    year = request.args.get('year', now.year, type=int)
-    month = request.args.get('month', now.month, type=int)
-    if not (2000 <= year <= 2100) or not (1 <= month <= 12):
-        return jsonify({'error': '年月参数不合法'}), 400
-
+def _collect_monthly_daily(year, month):
+    """按年月收集工作日报，返回按日期倒序的 [{date, title, items}]。"""
     start = f'{year:04d}-{month:02d}-01'
     end = f'{year + 1:04d}-01-01' if month == 12 else f'{year:04d}-{month + 1:02d}-01'
 
@@ -496,6 +490,28 @@ def monthly_summary():
             'items': _parse_daily_items(row['content']),
         })
     daily.sort(key=lambda x: x['date'], reverse=True)
+    return daily
+
+
+def _parse_summary_args():
+    """解析并校验 year/month 查询参数，返回 (year, month) 或 (None, 错误响应)。"""
+    now = datetime.now()
+    year = request.args.get('year', now.year, type=int)
+    month = request.args.get('month', now.month, type=int)
+    if not (2000 <= year <= 2100) or not (1 <= month <= 12):
+        return None, (jsonify({'error': '年月参数不合法'}), 400)
+    return (year, month), None
+
+
+@articles_bp.route('/articles/monthly-summary', methods=['GET'])
+@login_required
+def monthly_summary():
+    """按月汇总工作日报所做事项。"""
+    parsed, err = _parse_summary_args()
+    if err:
+        return err
+    year, month = parsed
+    daily = _collect_monthly_daily(year, month)
 
     return jsonify({
         'year': year,
@@ -504,3 +520,41 @@ def monthly_summary():
         'total_items': sum(len(d['items']) for d in daily),
         'daily': daily,
     })
+
+
+@articles_bp.route('/articles/monthly-summary/export', methods=['GET'])
+@login_required
+def export_monthly_summary():
+    """按月导出工作日报所做事项为 CSV。"""
+    parsed, err = _parse_summary_args()
+    if err:
+        return err
+    year, month = parsed
+    daily = _collect_monthly_daily(year, month)
+
+    if not daily:
+        return jsonify({'error': '没有数据可导出'}), 404
+
+    try:
+        output = io.StringIO()
+        writer = csv.writer(output, lineterminator='\n')
+        writer.writerow(['序号', '日期', '分组', '事项'])
+        idx = 0
+        for d in daily:
+            for it in d['items']:
+                idx += 1
+                writer.writerow([
+                    idx,
+                    sanitize_csv_field(d['date']),
+                    sanitize_csv_field(it['group'] or ''),
+                    sanitize_csv_field(it['text'] or ''),
+                ])
+
+        safe_filename = f"monthly_summary_{year}{month:02d}.csv"
+        csv_bytes = output.getvalue().encode('gbk')
+        response = Response(csv_bytes, mimetype='text/csv;charset=gbk')
+        response.headers['Content-Disposition'] = f"attachment; filename=\"{safe_filename}\""
+        return response
+    except Exception as e:
+        logger.warning('export_monthly_summary failed: %s', e)
+        return jsonify({'error': '导出月度事项统计失败'}), 500

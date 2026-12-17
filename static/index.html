@@ -2027,6 +2027,7 @@
                 <span id="monthlyStatsPeriod" style="color:#f8fafc;font-size:16px;font-weight:600;">本月</span>
                 <button class="btn btn-secondary" onclick="shiftMonthlyStats(1)">下月 <i class="fa fa-chevron-right"></i></button>
                 <button class="btn btn-secondary" onclick="resetMonthlyStats()" style="margin-left:auto;">回到本月</button>
+                <button class="btn btn-secondary" onclick="exportMonthlyStats()"><i class="fa fa-download"></i> 导出</button>
             </div>
             <div id="monthlyStatsSummary" style="display:flex;gap:12px;margin-bottom:20px;"></div>
             <div id="monthlyStatsBody" style="max-height:60vh;overflow:auto;"></div>
@@ -5841,6 +5842,40 @@ function openProfileModal() {
             monthlyStatsYear = now.getFullYear();
             monthlyStatsMonth = now.getMonth() + 1;
             loadMonthlyStats();
+        }
+
+        async function exportMonthlyStats() {
+            try {
+                const url = `${API_URL}/articles/monthly-summary/export?year=${monthlyStatsYear}&month=${monthlyStatsMonth}`;
+                const response = await fetchWithTimeout(url, { headers: getAuthHeaders() }, 30000);
+                if (response.status === 401) {
+                    checkAuth();
+                    return;
+                }
+                if (!response.ok) {
+                    const msg = response.status === 404 ? '本月暂无数据可导出' : '导出失败';
+                    throw new Error(msg);
+                }
+                const blob = await response.blob();
+                const contentDisposition = response.headers.get('Content-Disposition');
+                let filename = `月度事项统计_${monthlyStatsYear}${String(monthlyStatsMonth).padStart(2, '0')}.csv`;
+                if (contentDisposition) {
+                    const m = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+                    if (m && m[1]) filename = m[1].replace(/['"]/g, '');
+                }
+                const downloadUrl = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = downloadUrl;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                window.URL.revokeObjectURL(downloadUrl);
+                alert('导出成功！');
+            } catch (error) {
+                console.error('导出月度事项统计失败:', error);
+                alert(error.message);
+            }
         }
 
         async function loadMonthlyStats() {
