@@ -12,6 +12,118 @@ from auth_utils import login_required
 
 logger = logging.getLogger(__name__)
 
+MAX_IMPORT_BYTES = 10 * 1024 * 1024
+MAX_IMPORT_ROWS = 10000
+
+_IMPORT_HEADER_ALIASES = {
+    '客户名': 'customer_name', '客户': 'customer_name', 'customer_name': 'customer_name', 'customer': 'customer_name',
+    '电话': 'phone', '手机号': 'phone', 'phone': 'phone',
+    '地址': 'address', '收货地址': 'address', 'address': 'address',
+    '接单日期': 'order_date', '订单日期': 'order_date', 'order_date': 'order_date', 'date': 'order_date',
+    '状态': 'status', '发货状态': 'status', 'status': 'status',
+    '运单号': 'tracking_number', '物流单号': 'tracking_number',
+    'tracking_number': 'tracking_number', 'tracking': 'tracking_number',
+    '规格': 'remark', '备注': 'remark', '规格/备注': 'remark', 'remark': 'remark',
+    '数量': 'quantity', 'quantity': 'quantity',
+    '支付金额': 'payment_amount', '金额': 'payment_amount',
+    'payment_amount': 'payment_amount', 'amount': 'payment_amount',
+    '销售人': 'salesperson', 'salesperson': 'salesperson',
+}
+
+
+def _decode_import_csv(raw):
+    for encoding in ('utf-8-sig', 'gb18030'):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode('utf-8', errors='replace')
+
+
+def _unsanitize_import_value(value):
+    if len(value) >= 2 and value[0] == "'" and value[1] in ('=', '+', '-', '@', '\t', '\r'):
+        return value[1:]
+    return value
+
+
+def _import_header_key(cell):
+    key = (cell or '').strip().lstrip('\ufeff').lower().replace(' ', '')
+    return _IMPORT_HEADER_ALIASES.get(key)
+
+
+def _parse_kiwi_sales_csv(text):
+    reader = csv.reader(io.StringIO(text))
+    mapping = None
+    rows = []
+    try:
+        for row in reader:
+            if not row or all(not (cell or '').strip() for cell in row):
+                continue
+            if mapping is None:
+                mapping = {}
+                for index, cell in enumerate(row):
+                    key = _import_header_key(cell)
+                    if key and key not in mapping:
+                        mapping[key] = index
+                missing = [
+                    label for key, label in (
+                        ('customer_name', '客户名'), ('phone', '电话'),
+                        ('address', '地址'), ('order_date', '接单日期')
+                    ) if key not in mapping
+                ]
+                if missing:
+                    return [], f'CSV 表头缺少：{"、".join(missing)}'
+                continue
+            if len(rows) >= MAX_IMPORT_ROWS:
+                return [], f'单次最多导入 {MAX_IMPORT_ROWS} 条记录，请拆分文件后再试'
+
+            values = {}
+            for key, index in mapping.items():
+                value = row[index] if index < len(row) else ''
+                values[key] = _unsanitize_import_value((value or '').strip())
+            values['_line'] = reader.line_num
+            rows.append(values)
+    except csv.Error:
+        return [], 'CSV 文件格式错误'
+
+    if mapping is None:
+        return [], 'CSV 文件为空或缺少表头'
+    return rows, None
+
+
+def _normalize_import_date(value):
+    value = (value or '').strip().split(' ')[0].replace('/', '-').replace('.', '-')
+    try:
+        return datetime.strptime(value, '%Y-%m-%d').strftime('%Y-%m-%d')
+    except (ValueError, TypeError):
+        return None
+
+
+def _parse_import_quantity(value):
+    text = (value or '').strip()
+    if not text:
+        return 0
+    try:
+        number = float(text.replace(',', '').replace('，', ''))
+        if not math.isfinite(number) or not number.is_integer() or number < 0 or number > 9223372036854775807:
+            return None
+        return int(number)
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+def _parse_import_amount(value):
+    text = (value or '').strip()
+    for char in (',', '，', '¥', '￥', ' '):
+        text = text.replace(char, '')
+    try:
+        amount = float(text)
+    except (ValueError, TypeError):
+        return None
+    if not math.isfinite(amount) or amount < 0:
+        return None
+    return round(amount, 2)
+
 
 def _validate_kiwi_sale_data(data):
     """Validate kiwi sale input. Returns (error_tuple_or_None, validated_fields_or_None)."""
@@ -552,3 +664,114 @@ def export_kiwi_sales():
     except Exception as e:
         logger.warning('export_kiwi_sales failed: %s', e)
         return jsonify({'error': '导出猕猴桃销售记录失败'}), 500
+
+
+@kiwi_sales_bp.route('/kiwi-sales/import-template', methods=['GET'])
+@login_required
+def download_kiwi_sales_import_template():
+    output = io.StringIO()
+    writer = csv.writer(output, lineterminator='\r\n')
+    writer.writerow(['序号', '客户名', '电话', '地址', '接单日期', '状态', '运单号', '规格', '数量', '支付金额', '销售人'])
+    response = Response(output.getvalue().encode('gbk'), mimetype='text/csv;charset=gbk')
+    response.headers['Content-Disposition'] = 'attachment; filename="kiwi_sales_import_template.csv"'
+    return response
+
+
+@kiwi_sales_bp.route('/kiwi-sales/import', methods=['POST'])
+@login_required
+def import_kiwi_sales():
+    """从本系统导出格式或同字段模板的 CSV 追加导入销售订单。"""
+    try:
+        file = request.files.get('file')
+        if file is None or not file.filename:
+            return jsonify({'error': '请选择要导入的 CSV 文件'}), 400
+        if not file.filename.lower().endswith('.csv'):
+            return jsonify({'error': '仅支持 .csv 文件'}), 400
+
+        raw = file.read(MAX_IMPORT_BYTES + 1)
+        if len(raw) > MAX_IMPORT_BYTES:
+            return jsonify({'error': '文件过大，最大支持 10MB'}), 400
+        if not raw.strip():
+            return jsonify({'error': '文件内容为空'}), 400
+
+        rows, parse_error = _parse_kiwi_sales_csv(_decode_import_csv(raw))
+        if parse_error:
+            return jsonify({'error': parse_error}), 400
+        if not rows:
+            return jsonify({'error': '文件中没有可导入的记录'}), 400
+
+        params = []
+        skipped = 0
+        details = []
+        for row in rows:
+            line = row.pop('_line')
+            order_date = _normalize_import_date(row.get('order_date', ''))
+            quantity = _parse_import_quantity(row.get('quantity', ''))
+            payment_amount = _parse_import_amount(row.get('payment_amount', ''))
+            if not order_date:
+                reason = '接单日期格式错误'
+            elif quantity is None:
+                reason = '数量格式错误'
+            elif payment_amount is None:
+                reason = '支付金额格式错误'
+            else:
+                data = {
+                    'customer_name': row.get('customer_name', ''),
+                    'phone': row.get('phone', ''),
+                    'address': row.get('address', ''),
+                    'order_date': order_date,
+                    'status': row.get('status') or '未发货',
+                    'tracking_number': row.get('tracking_number', ''),
+                    'remark': row.get('remark', ''),
+                    'quantity': quantity,
+                    'payment_amount': payment_amount,
+                    'salesperson': row.get('salesperson', ''),
+                }
+                validation_error, validated = _validate_kiwi_sale_data(data)
+                if validation_error:
+                    error_response, _ = validation_error
+                    reason = error_response.get_json().get('error', '订单信息格式错误')
+                else:
+                    params.append((
+                        validated['customer_name'], validated['phone'], validated['address'],
+                        validated['order_date'], validated['status'], validated['tracking_number'],
+                        validated['remark'], validated['quantity'], validated['payment_amount'],
+                        validated['salesperson'], g.user_id
+                    ))
+                    continue
+
+            skipped += 1
+            if len(details) < 10:
+                details.append(f'第{line}行：{reason}')
+
+        inserted = len(params)
+        if not inserted:
+            return jsonify({
+                'error': '没有可导入的有效订单',
+                'inserted': 0,
+                'skipped': skipped,
+                'details': details,
+            }), 400
+
+        db = get_db()
+        cursor = db.cursor()
+        cursor.executemany(
+            '''INSERT INTO kiwi_sales
+               (customer_name, phone, address, order_date, status, tracking_number,
+                remark, quantity, payment_amount, salesperson, user_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+            params
+        )
+        err = safe_commit(db)
+        if err:
+            return err
+
+        return jsonify({
+            'message': f'导入完成：成功 {inserted} 条，跳过 {skipped} 条',
+            'inserted': inserted,
+            'skipped': skipped,
+            'details': details,
+        }), 200
+    except Exception as e:
+        logger.warning('import_kiwi_sales failed: %s', e)
+        return jsonify({'error': '导入猕猴桃销售订单失败'}), 500
