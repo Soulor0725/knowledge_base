@@ -10,6 +10,8 @@ P0 Smoke Test — 全模块核心冒烟
 """
 import pytest
 
+from config import APP_VERSION
+
 BASE = 'http://localhost:5001/api'
 
 
@@ -22,6 +24,14 @@ class TestAuthSmoke:
         """auth fixture 返回有效 headers"""
         assert 'Authorization' in auth
         assert auth['Authorization'].startswith('Bearer ')
+
+    def test_health_includes_version(self, client):
+        """健康检查返回后端统一版本号，供页面版本徽标展示"""
+        r = client.get(f'{BASE}/health')
+        assert r.status_code == 200
+        data = r.json()
+        assert data['status'] == 'ok'
+        assert data['version'] == APP_VERSION
 
 
 @pytest.mark.p0

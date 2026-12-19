@@ -31,6 +31,7 @@
 - README 版本号更新为 v2.6.12，补充消费记录导入说明、项目架构分层与请求处理链路、最新项目结构
 - `docs/ARCHITECTURE.md`、`docs/architecture/overview.md`、`docs/modules/expenses.md` 同步当前架构与接口
 - Prometheus `APP_INFO` 版本标签更新为 `2.6.12`
+- **页面版本徽标**：页头左上角「Echo」旁新增低调版本徽标（如 `v2.6.12`），全站常驻；版本号统一由 `config.APP_VERSION` 提供，`/api/health` 返回 `version`，Prometheus `app_info` 与页面徽标共用同一来源，避免多处手写导致不同步
 
 ---
 

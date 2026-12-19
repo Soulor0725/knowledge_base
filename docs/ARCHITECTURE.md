@@ -82,7 +82,7 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 | 加班记录 | `routes/overtime.py` | `/api` | `/overtime` CRUD、`/overtime/batch-delete`、`/overtime/stats`、`/overtime/stats/monthly` |
 | 消费记录 | `routes/expenses.py` | `/api` | `/expenses` CRUD、`/expenses/batch-delete`、`/expenses/stats`、`/expenses/today`、`/expenses/stats/monthly`、`/expenses/stats/monthly-by-category`、`/expenses/stats/daily`、`/expenses/stats/category-trend`、`/expenses/export`（GET/POST）、`/expenses/import`（POST） |
 
-基础设施端点：`GET /`（SPA）、`GET /favicon.ico`、`GET /api/health`（数据库探活）、`GET /metrics`（Prometheus）。
+基础设施端点：`GET /`（SPA）、`GET /favicon.ico`、`GET /api/health`（数据库探活 + 应用版本号 `version`）、`GET /metrics`（Prometheus）。
 
 ### 2.1 消费记录导入（v2.6.12）
 
@@ -158,6 +158,7 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 ### 6.1 监控指标
 
 - `GET /metrics` 暴露：`http_requests_total{method,endpoint,status}`、`http_request_duration_seconds`、`db_query_duration_seconds`、`active_requests`、`app_info{version,environment}`（当前版本 `2.6.12`）。
+- 版本号单一来源：`config.APP_VERSION` 同时供 `/api/health` 的 `version` 字段、Prometheus `app_info` 与前端页头「Echo」旁的版本徽标使用；新增版本只需修改该常量并同步文档。
 - 慢请求（>1s）记录 warning 日志；响应头 `X-Response-Time` 返回耗时。
 - SkyWalking：`SKYWALKING_ENABLED=0/1` 强制关闭/开启；未设置时先探测 `SKYWALKING_BACKEND`（默认 `127.0.0.1:11800`）是否可达，不可达则静默跳过。
 

@@ -4,6 +4,7 @@ from flask import Flask, send_from_directory, Response
 from flask_cors import CORS
 from flask_compress import Compress
 from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
+from config import APP_VERSION
 
 # ---- Prometheus 指标定义 ----
 HTTP_REQUESTS_TOTAL = Counter(
@@ -162,13 +163,13 @@ def create_app():
         """健康检查端点"""
         try:
             get_db().execute('SELECT 1')
-            return jsonify({'status': 'ok', 'db': 'connected'}), 200
+            return jsonify({'status': 'ok', 'db': 'connected', 'version': APP_VERSION}), 200
         except Exception as e:
             logger.error(f'数据库连接失败: {e}')
             return jsonify({'status': 'error', 'db': 'unavailable'}), 503
 
     # Prometheus 指标端点
-    APP_INFO.labels(version='2.6.12', environment='production').inc()
+    APP_INFO.labels(version=APP_VERSION, environment='production').inc()
 
     @app.route('/metrics')
     def metrics():

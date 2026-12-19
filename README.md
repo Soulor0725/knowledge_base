@@ -7,7 +7,7 @@
 
 **v2.6.12**
 
-> 消费记录 CSV 导入：新增「导入」入口与 `POST /api/expenses/import`，刚导出的 GBK CSV 可直接回导，同时兼容 UTF-8 / UTF-8 BOM、Excel 斜杠日期与千分位金额；非法行跳过并提示原因。本版本同时包含 v2.6.11 安全加固。
+> 消费记录 CSV 导入：新增「导入」入口与 `POST /api/expenses/import`，刚导出的 GBK CSV 可直接回导，同时兼容 UTF-8 / UTF-8 BOM、Excel 斜杠日期与千分位金额；非法行跳过并提示原因。页面页头 Echo 标题旁显示版本徽标（统一读取 `GET /api/health` 的 `version`）。本版本同时包含 v2.6.11 安全加固。
 
 ## ✨ 功能特性
 
@@ -291,7 +291,7 @@ auto_start.bat
 - **CSV 约定**：导出采用 GBK 编码保证 Excel 直接打开；消费记录导入兼容 GBK / UTF-8 / UTF-8 BOM，并还原导出时添加的防公式注入单引号。
 - **上传安全**：图片限 png/jpg/jpeg/gif/webp，校验扩展名、MIME 与文件魔数；全局请求体上限 16MB（消费导入单文件 10MB）。
 - **启动保护**：端口 5001 已被占用时提示「Echo 已在运行」并退出；SkyWalking 仅在 OAP 可达或显式启用时加载；启动异常写入 `temp/startup_error.log`。
-- **可观测性**：`/metrics` 暴露 HTTP 请求数/耗时、数据库查询耗时、活跃请求数与应用版本信息；可选接入 SkyWalking 链路追踪。
+- **可观测性**：`/metrics` 暴露 HTTP 请求数/耗时、数据库查询耗时、活跃请求数与应用版本信息；`/api/health` 返回数据库状态与应用版本号，页头 Echo 旁版本徽标从该接口读取（`config.APP_VERSION` 为单一来源）；可选接入 SkyWalking 链路追踪。
 
 ## 📁 项目结构
 

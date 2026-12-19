@@ -524,6 +524,27 @@
             background-clip: text;
             flex-shrink: 0;
         }
+        .header-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+        .version-badge {
+            display: none;
+            align-items: center;
+            padding: 4px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1;
+            letter-spacing: 0.3px;
+            color: #93c5fd;
+            background: rgba(96, 165, 250, 0.12);
+            border: 1px solid rgba(96, 165, 250, 0.28);
+            border-radius: 999px;
+            white-space: nowrap;
+            user-select: none;
+        }
         .stats-bar {
             display: flex;
             gap: 12px;
@@ -1490,6 +1511,13 @@
             .header {
                 padding: 20px;
             }
+            .header h1 {
+                font-size: 24px;
+            }
+            .version-badge {
+                font-size: 11px;
+                padding: 3px 8px;
+            }
         }
 
         /* 自定义时间选择器 */
@@ -1543,7 +1571,10 @@
 </head>
 <body>
     <header class="header">
-        <h1><i class="fa fa-cube" style="margin-right: 8px;"></i>Echo</h1>
+        <div class="header-brand">
+            <h1><i class="fa fa-cube" style="margin-right: 8px;"></i>Echo</h1>
+            <span class="version-badge" id="appVersion" title="应用版本"></span>
+        </div>
         <div class="user-info" id="userInfo">
             <button class="btn btn-secondary" onclick="openLoginModal()">登录</button>
         </div>
@@ -2578,6 +2609,23 @@ function openProfileModal() {
             return token ? { 'Authorization': `Bearer ${token}` } : {};
         }
 
+        // 从后端健康检查接口读取统一版本号并显示在页头
+        async function loadAppVersion() {
+            const el = document.getElementById('appVersion');
+            if (!el) return;
+            try {
+                const response = await fetchWithTimeout(`${API_URL}/health`, {}, 5000);
+                if (!response.ok) return;
+                const data = await response.json();
+                const version = data && data.version ? String(data.version).replace(/^v/i, '') : '';
+                if (!version) return;
+                el.textContent = `v${version}`;
+                el.style.display = 'inline-flex';
+            } catch (e) {
+                // 版本徽标为非关键信息，加载失败时保持隐藏
+            }
+        }
+
         // 清除登录状态（测试用）
         function clearAuth() {
             localStorage.removeItem('token');
@@ -2732,6 +2780,7 @@ function openProfileModal() {
 
         document.addEventListener('DOMContentLoaded', () => {
             checkAuth();
+            loadAppVersion();
             
             // 加载猕猴桃销售订单数量
             loadKiwiSalesCount();
