@@ -1685,7 +1685,7 @@
                 </div>
                 <div class="form-group">
                     <label>密码 *</label>
-                    <input type="password" id="registerPassword" required placeholder="请输入密码（至少6个字符）">
+                    <input type="password" id="registerPassword" required placeholder="请输入密码（至少8位，含大小写字母和数字）">
                 </div>
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">注册</button>
@@ -2373,7 +2373,7 @@
             if (!username) { alert('请输入用户名'); return; }
             if (!password) { alert('请输入密码'); return; }
             if (username.length < 3) { alert('用户名至少3个字符'); return; }
-            if (password.length < 6) { alert('密码至少6个字符'); return; }
+            if (password.length < 8) { alert('密码至少8位，且需包含大小写字母和数字'); return; }
 
             try {
                 const response = await fetchWithTimeout(`${API_URL}/auth/register`, {
@@ -4240,6 +4240,8 @@ function openProfileModal() {
                         </div>
                         <button class="btn btn-secondary" onclick="resetExpenseFilter()" style="padding:8px 16px;font-size:12px;font-weight:500;"><i class="fa fa-refresh"></i> 重置</button>
                         <button class="btn btn-secondary" onclick="exportExpenses()" style="padding:8px 16px;font-size:12px;font-weight:500;"><i class="fa fa-download"></i> 导出</button>
+                        <button class="btn btn-secondary" onclick="triggerExpenseImport()" style="padding:8px 16px;font-size:12px;font-weight:500;"><i class="fa fa-upload"></i> 导入</button>
+                        <input type="file" id="expenseImportFile" accept=".csv,text/csv" style="display:none;" onchange="importExpenses(event)">
                         <button class="btn btn-danger" id="deleteSelectedExpenseBtn" onclick="deleteSelectedExpenses()" style="padding:8px 16px;font-size:12px;font-weight:500;display:none;"><i class="fa fa-trash"></i> 删除选中 (<span id="selectedExpenseCount">0</span>)</button>
                     </div>
                     <div id="expenseTodayBar" style="display:flex;align-items:center;gap:16px;margin-bottom:15px;padding:10px 16px;background:rgba(20,184,166,0.08);border:1px solid rgba(20,184,166,0.2);border-radius:8px;font-size:13px;">
@@ -4496,6 +4498,94 @@ function openProfileModal() {
                     exportBtn.disabled = false;
                 }
                 alert(error.message);
+            }
+        }
+
+        function triggerExpenseImport() {
+            const input = document.getElementById('expenseImportFile');
+            if (!input) return;
+            input.value = '';
+            input.click();
+        }
+
+        async function importExpenses(event) {
+            const input = event.target;
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const importBtn = document.querySelector('button[onclick="triggerExpenseImport()"]');
+            try {
+                if (!/\.csv$/i.test(file.name)) {
+                    alert('请选择 .csv 格式的文件');
+                    return;
+                }
+                if (file.size > 10 * 1024 * 1024) {
+                    alert('文件过大，最大支持 10MB');
+                    return;
+                }
+                if (!confirm(`确定导入“${file.name}”吗？\n导入的记录会追加到当前账号，不会覆盖已有记录。`)) return;
+
+                const originalHtml = importBtn ? importBtn.innerHTML : '';
+                if (importBtn) {
+                    importBtn.disabled = true;
+                    importBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> 导入中...';
+                }
+
+                const formData = new FormData();
+                formData.append('file', file, file.name);
+                const response = await fetchWithTimeout(`${API_URL}/expenses/import`, {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    body: formData
+                }, 60000);
+
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('user');
+                    alert('登录已过期，请重新登录');
+                    window.location.hash = '#/login';
+                    return;
+                }
+
+                const text = await response.text();
+                let data;
+                try {
+                    data = JSON.parse(text);
+                } catch (e) {
+                    data = { error: text || '服务器响应格式错误' };
+                }
+                if (!response.ok) {
+                    let errMsg = data.error || '导入失败';
+                    if (data.details && data.details.length) errMsg += '\n' + data.details.join('\n');
+                    throw new Error(errMsg);
+                }
+
+                // 清空筛选，确保刚导入的记录能在列表中看到
+                expenseDateFilter = '';
+                expenseCategoryFilter = '';
+                expenseCurrentPage = 1;
+                selectedExpenseIds.clear();
+                const dateEl = document.getElementById('expenseDateFilter');
+                const catEl = document.getElementById('expenseCategoryFilter');
+                if (dateEl) dateEl.value = '';
+                if (catEl) catEl.value = '';
+                updateExpenseDeleteBtn();
+                loadExpenses();
+                loadExpenseCount();
+
+                let msg = data.message || '导入完成';
+                if (data.details && data.details.length) {
+                    msg += '\n\n未导入明细：\n' + data.details.join('\n');
+                }
+                msg += '\n\n已切换到全部日期显示导入结果。';
+                alert(msg);
+            } catch (error) {
+                alert(error.message);
+            } finally {
+                input.value = '';
+                if (importBtn) {
+                    importBtn.disabled = false;
+                    importBtn.innerHTML = '<i class="fa fa-upload"></i> 导入';
+                }
             }
         }
 
@@ -6957,8 +7047,8 @@ function openProfileModal() {
                         // 清空 articleContent
                         articleContent.innerHTML = '';
                         
-                        // 获取文章内容
-                        let content = data.content;
+                        // 获取文章内容：先整体转义，杜绝任何原始 HTML 注入（XSS）
+                        let content = escapeHtml(data.content);
                         
                         // 先处理代码块，将其替换为占位符
                         const codeBlocks = [];
@@ -6971,13 +7061,13 @@ function openProfileModal() {
                         // 处理 Markdown 标题
                         contentWithPlaceholders = contentWithPlaceholders.replace(/^(#{1,6})\s+(.+)$/gm, function(match, hashes, text) {
                             const level = hashes.length;
-                            return `<h${level} style="color: #f8fafc; margin-top: 24px; margin-bottom: 12px;">${escapeHtml(text)}</h${level}>`;
+                            return `<h${level} style="color: #f8fafc; margin-top: 24px; margin-bottom: 12px;">${text}</h${level}>`;
                         });
                         
                         // 处理 Markdown 链接
                         contentWithPlaceholders = contentWithPlaceholders.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function(match, linkText, url) {
                             url = url.replace(/javascript:/gi, '');
-                            return '<a href="' + escapeHtml(url) + '" target="_blank" style="color: #3b82f6; text-decoration: underline; display: inline; cursor: pointer; position: relative; z-index: 100;">' + escapeHtml(linkText) + '</a>';
+                            return '<a href="' + url + '" target="_blank" style="color: #3b82f6; text-decoration: underline; display: inline; cursor: pointer; position: relative; z-index: 100;">' + linkText + '</a>';
                         });
                         
                         // 添加链接点击事件处理
@@ -6999,9 +7089,9 @@ function openProfileModal() {
                             const { lang, code } = codeBlocks[i];
                             const codeHTML = `<div class="code-block-container">
                                 <div class="code-block-header">
-                                    <span class="code-language">${escapeHtml(lang)}</span>
+                                    <span class="code-language">${lang}</span>
                                 </div>
-                                <pre class="code-block"><code class="language-${lang}">${escapeHtml(code)}</code></pre>
+                                <pre class="code-block"><code class="language-${lang}">${code}</code></pre>
                             </div>`;
                             contentWithPlaceholders = contentWithPlaceholders.replace(`__CODE_BLOCK_${i}__`, codeHTML);
                         }

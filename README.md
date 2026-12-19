@@ -5,8 +5,9 @@
 
 ## 当前版本
 
-**v2.6.9**
-> 启动加固：SkyWalking 条件加载（collector 未启动不再报错）、端口 5001 占用保护、启动异常落盘。
+**v2.6.12**
+
+> 消费记录 CSV 导入：新增「导入」入口与 `POST /api/expenses/import`，刚导出的 GBK CSV 可直接回导，同时兼容 UTF-8 / UTF-8 BOM、Excel 斜杠日期与千分位金额；非法行跳过并提示原因。本版本同时包含 v2.6.11 安全加固。
 
 ## ✨ 功能特性
 
@@ -23,6 +24,7 @@
 - **浏览统计**：记录文章浏览次数
 - **响应式设计**：适配不同屏幕尺寸
 - **工作日报适配**：在「工作日报」分类下，界面文案自动切换为「日报」（v2.2.0）
+- **本月事项统计**：按月汇总工作日报中的事项，支持上月/下月切换与按月导出 CSV（v2.6.10）
 
 ### 🍋 猕猴桃销售模块
 - **订单管理**：支持创建、编辑、删除销售订单
@@ -51,7 +53,7 @@
 
 ### 📋 消费记录模块
 - **记录管理**：支持创建、编辑、删除消费记录（默认当天本地日期，UTC+8 已验证）
-- **分类管理**：支持多种消费分类（燃气费、电费、话费、网费、香烟、菜肉米面油、交通、物业费、水果、其他）
+- **分类管理**：内置 17 个消费分类白名单（餐饮、饮品、水果、菜肉米面油、香烟、交通、电费、燃气费、水费、话费、网费、暖气费、物业费、日用品、零食、快递、其他）
 - **日消费视图**：列表页支持按具体某天筛选，顶部"合计"栏实时展示所选日期金额与笔数（独立聚合接口，无视分页）
 - **月度统计**：独立"消费统计"侧边栏入口，按分类汇总、饼图、年度月度趋势筛选（与日视图互补）
 - **金额统计**：记录消费金额，保留2位小数；所选日期自动汇总
@@ -61,6 +63,11 @@
   - 支持全选导出
   - 无选择时按所选日期/全量导出
   - 编码完美支持Excel（GBK编码）
+- **导入功能**：支持从 CSV 导入消费记录（v2.6.12）
+  - 直接兼容本系统导出的 GBK CSV（`ID,分类,金额,日期,备注`）
+  - 兼容 UTF-8 / UTF-8 BOM（Excel 另存常见）及 `2026/8/16` 等斜杠日期、千分位金额
+  - 逐行校验分类白名单、金额与日期，非法行跳过并提示行号与原因
+  - 单文件最大 10MB、单次最多 10000 条；追加写入，不覆盖已有记录
 
 ### ⏰ 加班管理模块
 - **加班记录**：支持平时加班（19:00-23:59）和周末加班（09:00-23:00）
@@ -73,14 +80,17 @@
 
 ## 🛠️ 技术栈
 
-- **后端**：Python Flask（模块化架构，Blueprint）
-- **前端**：HTML5, CSS3, JavaScript（SPA）
-- **数据库**：SQLite（WAL 模式）
+- **后端**：Python Flask（Blueprint 模块化架构）
+- **前端**：HTML5, CSS3, JavaScript（单文件 SPA）
+- **数据库**：SQLite（WAL 模式、外键约束、参数化查询）
+- **认证**：PyJWT（HS256，7 天有效期 + `token_version` 失效控制）、passlib PBKDF2-SHA256
+- **可观测性**：Prometheus（`/metrics`）+ 可选 SkyWalking APM
 - **Markdown 解析**：Marked.js（本地）
 - **代码高亮**：CodeMirror + highlight.js（本地）
 - **图标**：Font Awesome 4.7.0（本地）
 - **字体**：Inter（本地，5 weights）
 - **知识库**：Obsidian
+- **测试**：pytest + requests（接口测试）、Playwright（浏览器 E2E）
 - **离线运行**：所有静态资源本地化，无需外网
 
 ## 📦 安装步骤
@@ -206,78 +216,139 @@ auto_start.bat
 - 查看按规格汇总的统计数据
 - 使用分页控件浏览更多客户
 
+### 消费记录模块
+
+#### 1. 新增/编辑消费记录
+
+- 进入「消费记录」页面，点击「+ 新增记录」
+- 选择分类、填写金额（保留 2 位小数）、日期和备注后保存
+- 点击记录右侧的「编辑」可修改
+
+#### 2. 导出 CSV
+
+- 按需要选择日期/分类筛选，或勾选记录
+- 点击「导出」下载 GBK 编码的 CSV 文件（可直接用 Excel 打开）
+
+#### 3. 导入 CSV（v2.6.12）
+
+- 点击工具栏「导入」按钮，选择 `.csv` 文件
+- 确认后记录追加到当前账号，完成后页面自动清空筛选并刷新列表
+- 可直接导入本系统刚导出的文件；也支持 Excel 另存后的 UTF-8 / UTF-8 BOM 文件
+- 导入结果会提示成功/跳过条数，无效行会列出行号与原因（分类不在白名单、金额格式错误、日期格式错误等）
+- 注意：导入为追加写入，同一文件重复导入会产生重复记录
+
+## 🏗️ 项目架构
+
+### 整体分层
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 前端 SPA（static/index.html，原生 JS，无构建步骤）           │
+│ 页面渲染 / 表单交互 / fetch 调用 / localStorage 保存 token   │
+└───────────────────────────┬─────────────────────────────────┘
+                            │ HTTP JSON / multipart / CSV（JWT Bearer）
+                            ▼
+┌─────────────────────────────────────────────────────────────┐
+│ Flask 应用（app.py，默认端口 5001）                          │
+│  CORS 白名单 / Flask-Compress / 安全响应头 / 请求耗时统计     │
+│  Prometheus 指标 / 统一错误处理 / /api/health / /metrics      │
+├─────────────────────────────────────────────────────────────┤
+│ 路由蓝图（routes/，统一挂载 /api，认证蓝图挂载 /api/auth）     │
+│  auth.py       注册、登录、个人资料、修改密码                 │
+│  articles.py   文章、分类、标签、收藏、图片上传、本月事项导出  │
+│  kiwi_sales.py 销售订单、销售报表、订单来源、CSV 导出          │
+│  overtime.py   加班记录、月度/周期统计                        │
+│  expenses.py   消费记录、多维统计、CSV 导出与导入              │
+├─────────────────────────────────────────────────────────────┤
+│ 共享层（被路由复用，无循环依赖）                              │
+│  auth_utils.py JWT 生成/校验 + login_required + token_version │
+│  utils.py      参数解析、分页、日期校验、安全提交、CSV 清洗    │
+│  cache.py      线程安全内存缓存                               │
+│  config.py     数据库路径、上传限制、分类白名单等常量          │
+│  db.py         get_db()/close_db()/init_db()，sqlite3.Row      │
+└───────────────────────────┬─────────────────────────────────┘
+                            │ 参数化 SQL（? 占位符）+ WHERE user_id=?
+                            ▼
+┌─────────────────────────────────────────────────────────────┐
+│ 数据层：SQLite WAL（knowledge_base.db）+ static/uploads/      │
+│ 用户隔离：users → articles / categories / kiwi_sales /        │
+│           overtime_records / expenses                          │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 请求处理链路
+
+1. 前端 `fetchWithTimeout` 携带 `Authorization: Bearer <token>` 调用 `/api/*`。
+2. `@login_required` 校验 JWT 签名与有效期，并查询 `users.token_version`，版本不一致立即失效；通过后将用户 ID 写入 `g.user_id`。
+3. 路由函数校验参数（日期格式、分页上限、金额有限且为正、分类白名单、上传文件魔数等），所有业务 SQL 都带 `WHERE user_id = ?`。
+4. 写操作使用参数化 `INSERT/UPDATE/DELETE`，通过 `safe_commit` 提交（锁冲突自动重试并回滚），最后统一返回 JSON 或 CSV 响应。
+5. 请求结束后 `close_db` 释放连接；全局钩子记录慢请求日志并更新 Prometheus 指标。
+
+### 关键架构约定
+
+- **用户数据隔离**：文章、分类、销售、加班、消费记录均归属 `user_id`，接口只能读写当前登录用户的数据。
+- **数据库演进**：`init_db()` 负责建表/索引与增量迁移（如分类复合唯一索引、补充列），仅在 `python app.py` 启动时执行，测试导入 `app` 不触发。
+- **CSV 约定**：导出采用 GBK 编码保证 Excel 直接打开；消费记录导入兼容 GBK / UTF-8 / UTF-8 BOM，并还原导出时添加的防公式注入单引号。
+- **上传安全**：图片限 png/jpg/jpeg/gif/webp，校验扩展名、MIME 与文件魔数；全局请求体上限 16MB（消费导入单文件 10MB）。
+- **启动保护**：端口 5001 已被占用时提示「Echo 已在运行」并退出；SkyWalking 仅在 OAP 可达或显式启用时加载；启动异常写入 `temp/startup_error.log`。
+- **可观测性**：`/metrics` 暴露 HTTP 请求数/耗时、数据库查询耗时、活跃请求数与应用版本信息；可选接入 SkyWalking 链路追踪。
+
 ## 📁 项目结构
 
 ```
 knowledge_base/
-├── app.py                     # Flask 入口（139行）
-├── config.py                  # 配置常量
-├── db.py                      # 数据库管理（init_db / get_db）
-├── auth_utils.py              # 认证工具（JWT / login_required）
-├── utils.py                   # 通用工具函数
-├── cache.py                   # 缓存系统（thread-safe）
-├── routes/                    # 路由模块（Blueprint 星型拓扑）
-│   ├── __init__.py            # 蓝图定义（12行）
-│   ├── auth.py                # 认证路由（185行）
-│   ├── articles.py            # 文章路由（420行）
-│   ├── kiwi_sales.py          # 猕猴桃销售路由（421行）
-│   ├── overtime.py            # 加班记录路由（334行）
-│   └── expenses.py            # 消费记录路由（352行）
+├── app.py                     # Flask 入口：应用工厂、中间件、指标、启动保护
+├── config.py                  # 配置常量：数据库、上传限制、17 个消费分类白名单
+├── db.py                      # SQLite 连接管理（g / Row）、建表、索引与增量迁移
+├── auth_utils.py              # JWT 生成/解码、token_version、login_required
+├── utils.py                   # 分页/日期/JSON/安全提交/CSV 清洗等通用工具
+├── cache.py                   # 线程安全内存缓存
+├── routes/                    # 路由模块（5 个 Blueprint，挂载到 /api）
+│   ├── __init__.py            # 蓝图定义与模块导入
+│   ├── auth.py                # 认证：注册/登录/资料/修改密码
+│   ├── articles.py            # 文章/分类/标签/收藏/上传/本月事项统计与导出
+│   ├── kiwi_sales.py          # 销售订单/报表/订单来源/CSV 导出
+│   ├── overtime.py            # 加班记录/月度与周期统计
+│   └── expenses.py            # 消费记录/多维统计/CSV 导出与导入
 ├── static/
-│   ├── index.html             # 前端单文件 SPA（~6000 行）
+│   ├── index.html             # 前端单文件 SPA（~6900 行）
 │   ├── favicon.ico
 │   ├── vendor/                # 本地化静态资源（CSS/JS/字体）
 │   │   ├── css/               # easymde、font-awesome、github-dark、inter
-│   │   ├── js/                # codemirror + modes/addons、easymde、marked、highlight
-│   │   └── fonts/             # Font Awesome 字体（woff2/woff/ttf/eot/svg）、Inter（5 weights）
-│   └── uploads/               # 用户上传的图片（png/jpg/webp）
-├── docs/                      # Obsidian 知识库（已 git 追踪）
-│   ├── index.md               # 知识库首页
-│   ├── ARCHITECTURE.md        # 架构总览（34KB）
-│   ├── PRD.md                 # 产品需求文档（37KB）
-│   ├── INTERACTION_DESIGN.md  # 交互设计（18KB）
-│   ├── BUG_FIX_LESSONS.md     # Bug 修复经验沉淀（17KB）
-│   ├── AUDIT_REPORT.md        # 审计报告（16KB）
-│   ├── ALIYUN_DEPLOY.md       # 阿里云部署指南
-│   ├── PLAYWRIGHT_SETUP.md    # E2E 测试搭建
-│   ├── TOKENT_*.md            # Token 优化系列（3 篇）
-│   ├── TEST_*.md              # 测试优化系列（2 篇）
-│   ├── architecture/          # 架构图集（overview）
-│   ├── modules/               # 模块文档（auth/articles/kiwi/overtime/expenses）
-│   ├── decisions/             # 决策记录 ADR（001-flask / 002-sqlite）
-│   ├── guides/                # 开发指南（setup/coding-standards/deployment）
-│   ├── templates/             # 文档模板（ADR/Bug/模块/会议）
-│   ├── bugs/                  # Bug 归档
-│   ├── meetings/              # 会议记录
-│   └── research/              # 技术调研
-├── .obsidian/                 # Obsidian vault 配置（本地，gitignore）
-│   ├── plugins/obsidian-git/  # Git 自动同步插件 v2.38.6
-│   └── data.json              # 自动 commit+push 配置
-├── tests/                     # pytest 测试套件
-│   ├── conftest.py            # 共享 fixture
+│   │   ├── js/                # codemirror、easymde、marked、highlight 等
+│   │   └── fonts/             # Font Awesome、Inter 字体
+│   └── uploads/               # 用户上传图片（png/jpg/jpeg/gif/webp）
+├── tests/                     # pytest 测试套件（接口测试访问本地运行服务）
+│   ├── conftest.py            # 共享 fixture（client/auth/temp_*）
+│   ├── pytest.ini             # markers 与默认参数
+│   ├── test_smoke.py          # P0 冒烟（含安全加固、本月事项统计等）
+│   ├── test_expense_import.py # 消费 CSV 导入回归（导出→删除→导入回环）
 │   ├── test_security.py       # 安全测试
 │   ├── test_performance.py    # 性能测试
-│   ├── test_smoke.py          # P0 冒烟
-│   ├── test_utils.py          # 工具测试
-│   └── test_fault_tolerance.py # 容错测试
-├── scripts/                   # 辅助脚本
-│   ├── generate_api_test_excel.py
-│   ├── generate_test_excel.py
-│   └── generate_merged_excel.py
-├── .github/                   # GitHub 配置（copilot / workflows）
-├── knowledge_base.db          # SQLite 数据库（运行时生成）
+│   ├── test_fault_tolerance.py# 容错测试
+│   └── test_utils.py          # 工具函数测试
+├── docs/                      # 项目文档 / Obsidian 知识库（git 追踪）
+│   ├── ARCHITECTURE.md        # 架构说明（分层、模块、安全、部署）
+│   ├── modules/               # 模块文档（auth/articles/kiwi-sales/overtime/expenses）
+│   ├── architecture/          # 架构概览图
+│   ├── decisions/             # 架构决策记录 ADR
+│   ├── guides/                # 开发/部署指南
+│   ├── templates/             # 文档模板
+│   ├── PRD.md / INTERACTION_DESIGN.md
+│   ├── BUG_FIX_LESSONS.md / AUDIT_REPORT.md
+│   ├── ALIYUN_DEPLOY.md / PROMETHEUS_SKYWALKING_SETUP.md
+│   └── TEST_*.md / TOKEN_*.md # 测试与 Token 优化系列文档
+├── scripts/                   # 辅助脚本（测试 Excel/合并导出等）
+├── .github/                   # GitHub 配置与 Playwright workflow
+├── grafana/                   # Grafana 监控面板 JSON
 ├── requirements.txt           # Python 依赖
-├── CLAUDE.md                  # Claude Code 项目约束
-├── AGENTS.md                  # AI 协作指引
-├── CODE_QUALITY_REPORT.md     # 代码质量报告
-├── PERFORMANCE_AUDIT.md       # 性能审计报告
-├── RELEASE_NOTES.md           # 发布说明（v2.1→v2.2）
-├── VERSION.md                 # 完整版本历史（v1.0→v2.5.8）
+├── README.md / VERSION.md     # 项目说明与完整版本历史
+├── AGENTS.md / CLAUDE.md      # AI 协作与项目约束说明
+├── CODE_QUALITY_REPORT.md / PERFORMANCE_AUDIT.md / RELEASE_NOTES.md
 ├── start.bat / auto_start.bat # Windows 启动脚本
 ├── deploy.sh / update.sh      # 部署脚本
-├── smoke_test.py              # 快速冒烟测试
 ├── locustfile.py              # Locust 压测脚本
-└── test_*.py                  # 根目录测试脚本
+└── knowledge_base.db          # SQLite 数据库（运行时生成，gitignore）
 ```
 
 ## 🔄 自动同步
@@ -292,7 +363,7 @@ knowledge_base/
 
 ## 📝 版本历史
 
-完整版本历史请查看 [VERSION.md](VERSION.md)（v1.0.0 → v2.6.1）。
+完整版本历史请查看 [VERSION.md](VERSION.md)（v1.0.0 → v2.6.12）。
 发布说明（v2.1.0 → v2.2.1）另见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
 ## 🔧 配置说明

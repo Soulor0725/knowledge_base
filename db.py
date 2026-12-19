@@ -144,16 +144,46 @@ def init_db():
             )
         ''')
 
-        # 创建分类表
+        # 创建分类表（name 按用户唯一，而非全局唯一）
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL,
                 color TEXT DEFAULT '#667eea',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 user_id INTEGER
             )
         ''')
+
+        # 迁移：旧版 categories.name 是全局唯一约束，重建为 (user_id, name) 复合唯一
+        # 检测是否存在仅作用于 name 的唯一索引（旧 schema 的自动索引）
+        _has_global_unique_name = False
+        cursor.execute("PRAGMA index_list(categories)")
+        for _idx in cursor.fetchall():
+            if _idx[2] == 1:  # unique == 1
+                cursor.execute(f"PRAGMA index_info({_idx[1]})")
+                _idx_cols = [c[2] for c in cursor.fetchall()]
+                if _idx_cols == ['name']:
+                    _has_global_unique_name = True
+                    break
+        if _has_global_unique_name:
+            cursor.execute("ALTER TABLE categories RENAME TO categories_old")
+            cursor.execute('''
+                CREATE TABLE categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    color TEXT DEFAULT '#667eea',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    user_id INTEGER
+                )
+            ''')
+            cursor.execute(
+                "INSERT INTO categories (id, name, color, created_at, user_id) "
+                "SELECT id, name, color, created_at, user_id FROM categories_old"
+            )
+            cursor.execute("DROP TABLE categories_old")
+
+        cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_user_name ON categories(user_id, name)")
 
         # 创建猕猴桃销售表
         cursor.execute('''

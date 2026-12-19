@@ -48,7 +48,11 @@ def auth(client):
             'username': u, 'password': p
         })
     token = r.json()['token']
-    return {'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}
+    headers = {'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}
+    # 为新用户创建默认分类（分类按用户隔离），确保文章创建类测试可用
+    for cat in ('技术', '生活', '学习', '工作'):
+        client.post(f'{BASE_URL}/categories', headers=headers, json={'name': cat})
+    return headers
 
 
 @pytest.fixture(scope="session")

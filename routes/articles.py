@@ -408,10 +408,13 @@ def upload_file():
     if file.tell() == 0:
         return jsonify({'error': '文件内容为空'}), 400
     file.seek(0)
-    header = file.read(8)
+    header = file.read(12)
     file.seek(0)
-    _ALLOWED_MAGIC = (b'\x89PNG', b'\xff\xd8\xff', b'GIF8', b'RIFF')
-    if not any(header.startswith(m) for m in _ALLOWED_MAGIC):
+    if header.startswith((b'\x89PNG', b'\xff\xd8\xff', b'GIF8')):
+        pass
+    elif header[:4] == b'RIFF' and header[8:12] == b'WEBP':
+        pass
+    else:
         return jsonify({'error': '文件类型校验失败'}), 400
     filename = secure_filename(file.filename)
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')

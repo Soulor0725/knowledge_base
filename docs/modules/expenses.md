@@ -1,7 +1,7 @@
 # 记账模块
 
 ## 概述
-个人消费记录管理，支持分类统计、月度分析和数据导出。
+个人消费记录管理，支持分类统计、月度分析和 CSV 导出/导入。
 
 ## API 接口
 
@@ -13,9 +13,13 @@
 | DELETE | `/api/expenses/:id` | 删除记录 |
 | POST | `/api/expenses/batch-delete` | 批量删除 |
 | GET | `/api/expenses/stats` | 分类统计 |
-| GET | `/api/expenses/today` | 今日合计 |
+| GET | `/api/expenses/today` | 指定日期合计 |
 | GET | `/api/expenses/stats/monthly` | 月度统计 |
+| GET | `/api/expenses/stats/monthly-by-category` | 分类月度趋势 |
+| GET | `/api/expenses/stats/daily` | 日趋势统计 |
+| GET | `/api/expenses/stats/category-trend` | 分类趋势统计 |
 | GET/POST | `/api/expenses/export` | 导出 CSV |
+| POST | `/api/expenses/import` | 导入 CSV（v2.6.12） |
 
 ## 请求/响应示例
 
@@ -87,15 +91,15 @@ GET /api/expenses/stats/monthly?year=2026
 
 ### 分类白名单
 ```
-燃气费、电费、话费、网费、暖气费、香烟、菜肉米面油、交通、物业费、水果、其他
+餐饮、饮品、水果、菜肉米面油、香烟、交通、电费、燃气费、水费、话费、网费、暖气费、物业费、日用品、零食、快递、其他
 ```
 
 ### 字段校验
 | 字段 | 规则 |
 |------|------|
 | category | 必填，必须在白名单内 |
-| amount | 必填，大于 0，保留 2 位小数 |
-| date | 必填，YYYY-MM-DD 格式 |
+| amount | 必填，有限正数，保留 2 位小数 |
+| date | 必填，YYYY-MM-DD 格式（必须为真实存在的日期） |
 | remark | 可选，无长度限制 |
 
 ### 统计规则
@@ -105,10 +109,20 @@ GET /api/expenses/stats/monthly?year=2026
 - 支持按年份、月份范围筛选
 
 ### 导出规则
-- CSV 格式（GBK 编码，支持 Excel 打开）
+- CSV 格式（GBK 编码，支持 Excel 打开），列顺序 `ID,分类,金额,日期,备注`
 - GET：按日期、分类筛选
-- POST：指定 ID 列表导出
-- 最多导出 10000 条
+- POST：指定 ID 列表导出（`{"ids": [...]}`）
+- 最多导出 10000 条；无数据返回 404
+- 文本字段经 `sanitize_csv_field` 处理，防止 Excel 公式注入
+
+### 导入规则（v2.6.12）
+- 请求：`multipart/form-data`，字段 `file` 为 `.csv` 文件，需登录
+- 编码：按 `utf-8-sig` → `gb18030` 依次尝试，兼容本系统 GBK 导出与 Excel UTF-8 / UTF-8 BOM
+- 表头：需包含 分类、金额、日期（备注可选，ID 列忽略并重新生成）
+- 行校验：分类必须在 17 个白名单内；金额为有限正数（支持千分位/货币符号）；日期接受 `YYYY-MM-DD`、`YYYY/M/D`、`YYYY.M.D`
+- 无效行跳过，`details` 列出行号与原因（最多 5 条）；全部无效返回 400
+- 限制：单文件 10MB、单次最多 10000 行；追加写入当前用户，不覆盖已有记录
+- 成功响应示例：`{"message": "导入完成：成功 3 条，跳过 0 条", "inserted": 3, "skipped": 0, "details": []}`
 
 ## 查询参数
 
@@ -182,8 +196,9 @@ CREATE INDEX idx_expenses_user_month ON expenses(user_id, substr(date, 6, 2));
 | 备注 | remark |
 
 ## 相关文件
-- `routes/expenses.py` - 路由实现 (275行)
-- `config.py` - `EXPENSE_CATEGORIES` 常量
+- `routes/expenses.py` - 路由实现（591 行，含导出/导入）
+- `config.py` - `EXPENSE_CATEGORIES` 常量（17 个分类）
+- `tests/test_expense_import.py` - CSV 导入回归测试
 
 ## 相关链接
 - [[architecture/overview]] - 系统架构总览

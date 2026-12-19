@@ -1,6 +1,7 @@
 """猕猴桃销售路由模块"""
 import io
 import csv
+import math
 import logging
 from datetime import datetime, timezone
 from flask import request, jsonify, g, Response, stream_with_context
@@ -66,7 +67,7 @@ def _validate_kiwi_sale_data(data):
     payment_amount = data.get('payment_amount', 0.00)
     try:
         payment_amount = float(payment_amount)
-        if payment_amount < 0:
+        if not math.isfinite(payment_amount) or payment_amount < 0:
             return (jsonify({'error': '支付金额不能为负数'}), 400), None
         payment_amount = round(payment_amount, 2)
     except (ValueError, TypeError):

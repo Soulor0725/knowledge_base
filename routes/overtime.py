@@ -1,5 +1,6 @@
 """加班记录路由模块"""
 import sqlite3
+import math
 import logging
 from datetime import datetime
 from flask import request, jsonify, g
@@ -136,7 +137,7 @@ def add_overtime_record():
     if manual_duration is not None:
         try:
             duration = float(manual_duration)
-            if duration <= 0:
+            if not math.isfinite(duration) or duration <= 0:
                 return jsonify({'error': '时长必须大于0'}), 400
         except (ValueError, TypeError):
             return jsonify({'error': '时长格式错误'}), 400
@@ -201,7 +202,7 @@ def update_overtime_record(record_id):
     if manual_duration is not None:
         try:
             duration = float(manual_duration)
-            if duration <= 0:
+            if not math.isfinite(duration) or duration <= 0:
                 return jsonify({'error': '时长必须大于0'}), 400
         except (ValueError, TypeError):
             return jsonify({'error': '时长格式错误'}), 400

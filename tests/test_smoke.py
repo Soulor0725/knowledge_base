@@ -109,7 +109,7 @@ class TestKiwiSalesSmoke:
         assert r.status_code == 200
 
     def test_kiwi_report(self, auth, client):
-        r = client.get(f'{BASE}/kiwi-sales/report', headers=auth)
+        r = client.get(f'{BASE}/kiwi-sales-report', headers=auth)
         assert r.status_code == 200
 
     def test_delete_kiwi(self, auth, client, temp_kiwi):
@@ -208,6 +208,47 @@ class TestMonthlySummarySmoke:
     def test_monthly_summary_export_empty_404(self, admin_auth, client):
         r = client.get(f'{BASE}/articles/monthly-summary/export?year=2026&month=1', headers=admin_auth)
         assert r.status_code == 404
+
+
+@pytest.mark.p0
+@pytest.mark.smoke
+class TestSecurityHardening:
+    """安全加固与数值校验冒烟"""
+
+    def test_expense_reject_inf(self, auth, client):
+        r = client.post(f'{BASE}/expenses', headers=auth, json={
+            'category': '交通', 'amount': '1e999', 'date': '2026-07-08'
+        })
+        assert r.status_code == 400, r.text
+
+    def test_kiwi_reject_inf(self, auth, client):
+        r = client.post(f'{BASE}/kiwi-sales', headers=auth, json={
+            'customer_name': 'InfCust', 'phone': '13800138000',
+            'address': 'Addr', 'order_date': '2026-07-08',
+            'quantity': 1, 'payment_amount': '1e999', 'status': '未发货'
+        })
+        assert r.status_code == 400, r.text
+
+    def test_overtime_reject_inf_duration(self, auth, client):
+        r = client.post(f'{BASE}/overtime', headers=auth, json={
+            'overtime_type': 'weekday', 'date': '2026-07-08',
+            'start_time': '19:00', 'end_time': '21:00',
+            'duration': '1e999'
+        })
+        assert r.status_code == 400, r.text
+
+    def test_category_same_name_cross_user(self, auth, admin_auth, client):
+        # 不同用户可创建同名分类（复合唯一，而非全局唯一）
+        r = client.post(f'{BASE}/categories', headers=auth, json={'name': '跨用户同名'})
+        assert r.status_code == 201, r.text
+        r2 = client.post(f'{BASE}/categories', headers=admin_auth, json={'name': '跨用户同名'})
+        assert r2.status_code == 201, r2.text
+
+    def test_category_duplicate_same_user_400(self, auth, client):
+        r = client.post(f'{BASE}/categories', headers=auth, json={'name': '重复分类'})
+        assert r.status_code == 201, r.text
+        r2 = client.post(f'{BASE}/categories', headers=auth, json={'name': '重复分类'})
+        assert r2.status_code == 400, r2.text
 
 
 @pytest.mark.p0

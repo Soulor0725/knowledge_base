@@ -1,6 +1,6 @@
 # 智慧管理中心 (Echo) 知识库
 
-> 最后更新：2026-09-16
+> 最后更新：2026-12-20
 
 ## 快速导航
 
@@ -41,7 +41,7 @@
 | 属性 | 值 |
 |------|-----|
 | 项目名称 | 智慧管理中心 (Echo) |
-| 版本 | v2.6.8 |
+| 版本 | v2.6.12 |
 | 技术栈 | Flask + Vanilla JS + SQLite |
 | 主要文件 | `app.py`, `static/index.html` |
 
@@ -51,8 +51,8 @@
 # 启动服务
 python app.py
 
-# 运行测试
-python test_api.py
+# 运行测试（P0 冒烟，需本地服务已启动）
+pytest -m p0 -q
 
 # 安装依赖
 pip install -r requirements.txt

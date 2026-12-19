@@ -1,11 +1,13 @@
 # 系统架构
 
+> 对应版本：v2.6.12（2026-12-20），详细说明见 [[ARCHITECTURE]]。
+
 ## 整体架构
 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                    Frontend (SPA)                        │
-│              static/index.html (6000+ 行)                │
+│              static/index.html (6900+ 行)                │
 │         Vanilla JS + EasyMDE + highlight.js              │
 └─────────────────────────────────────────────────────────┘
                            │
@@ -15,17 +17,18 @@
 │                    Backend (Flask)                        │
 │         app.py (入口) + routes/ (路由模块)                │
 ├─────────────────────────────────────────────────────────┤
-│  routes/auth.py      │ 认证模块 (185行)                  │
-│  routes/articles.py  │ 文章+分类+统计+上传 (420行)        │
-│  routes/kiwi_sales.py│ 猕猴桃销售 (553行)                │
-│  routes/overtime.py  │ 加班记录 (280行)                  │
-│  routes/expenses.py  │ 记账模块 (275行)                  │
+│  routes/auth.py      │ 认证模块 (169行)                  │
+│  routes/articles.py  │ 文章+分类+统计+上传 (500行)        │
+│  routes/kiwi_sales.py│ 猕猴桃销售 (512行)                │
+│  routes/overtime.py  │ 加班记录 (309行)                  │
+│  routes/expenses.py  │ 记账模块含导入导出 (591行)         │
 ├─────────────────────────────────────────────────────────┤
-│  auth_utils.py       │ JWT token 管理 (55行)             │
-│  utils.py            │ 通用工具函数 (110行)               │
-│  db.py               │ 数据库连接 (155行)                │
-│  cache.py            │ 缓存系统 (48行)                   │
-│  config.py           │ 配置常量 (36行)                   │
+│  auth_utils.py       │ JWT token 管理 (63行)             │
+│  utils.py            │ 通用工具函数 (99行)               │
+│  db.py               │ 数据库管理/迁移 (255行)            │
+│  cache.py            │ 缓存系统 (37行)                   │
+│  config.py           │ 配置常量 (47行)                   │
+│  app.py              │ Flask 入口/指标/启动保护 (213行)   │
 └─────────────────────────────────────────────────────────┘
                            │
                            ▼
@@ -52,9 +55,9 @@ cache.py       ← routes/articles.py
 
 ```
 knowledge_base/
-├── app.py              # 入口 (138行)
+├── app.py              # 入口 (213行)
 ├── config.py           # 配置常量
-├── db.py               # 数据库管理
+├── db.py               # 数据库管理 (255行)
 ├── auth_utils.py       # 认证工具
 ├── utils.py            # 通用工具函数
 ├── cache.py            # 缓存系统
@@ -64,11 +67,11 @@ knowledge_base/
 │   ├── articles.py     # 文章路由
 │   ├── kiwi_sales.py   # 猕猴桃销售路由
 │   ├── overtime.py     # 加班记录路由
-│   └── expenses.py     # 记账路由
+│   └── expenses.py     # 记账路由（含 CSV 导出/导入）
 ├── static/
-│   └── index.html      # 前端 SPA
-├── docs/               # Obsidian 知识库
-├── tests/              # 测试文件
+│   └── index.html      # 前端 SPA（6900+ 行）
+├── docs/               # 项目文档 / Obsidian 知识库
+├── tests/              # 测试文件（含 test_expense_import.py）
 └── requirements.txt    # 依赖
 ```
 
@@ -140,11 +143,21 @@ knowledge_base/
 - JWT token + token_version 防重放
 - 登录频率限制 (5分钟/10次/IP)
 - 密码 pbkdf2-sha256 哈希
-- SQL 参数化查询
-- XSS 防护 (escapeHtml)
-- 文件上传 magic bytes 校验
+- SQL 参数化查询与全链路 user_id 隔离
+- XSS 防护 (escapeHtml，文章正文先转义再渲染 Markdown)
+- 文件上传 magic bytes 校验（WebP 要求 RIFF....WEBP）
+- 数值字段有限性校验（拒绝 Infinity/NaN）
+- CSV 公式注入清洗；消费记录导入限制 10MB/10000 行并逐行校验
 - CORS 白名单
 - 安全响应头 (nosniff, DENY)
+
+## 消费记录 CSV 导入（v2.6.12）
+
+- `POST /api/expenses/import`：追加导入当前用户的消费记录
+- 解码顺序 `utf-8-sig` → `gb18030`，兼容本系统 GBK 导出与 Excel UTF-8 BOM
+- 表头需含 分类/金额/日期（备注可选），忽略原 ID，兼容斜杠日期与千分位金额
+- 非法行跳过并在 `details` 返回行号与原因；全部无效返回 400
+- 单文件 10MB、单次 10000 行，整批 `executemany` 后 `safe_commit` 提交
 
 ## 相关文档
 - [[decisions/001-use-flask]] - 选择 Flask

@@ -121,8 +121,11 @@ def get_current_user():
         name = data.get('name', '').strip()
         avatar = data.get('avatar', '')
         
-        # 校验 avatar URL 格式
-        if avatar and not avatar.startswith(('http://', 'https://', 'data:image/')):
+        # 校验 avatar URL 格式（禁止 data:image/svg+xml 等可执行格式）
+        _AVATAR_PREFIXES = ('http://', 'https://', 'data:image/png;base64,',
+                            'data:image/jpeg;base64,', 'data:image/gif;base64,',
+                            'data:image/webp;base64,')
+        if avatar and not avatar.startswith(_AVATAR_PREFIXES):
             return jsonify({'error': '头像URL格式无效'}), 400
         
         db = get_db()

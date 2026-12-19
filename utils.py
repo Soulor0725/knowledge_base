@@ -7,7 +7,7 @@ from flask import request, jsonify
 
 def sanitize_csv_field(value):
     """清洗 CSV 字段，防止注入"""
-    if value and isinstance(value, str) and value[0] in ('=', '+', '-', '@'):
+    if value and isinstance(value, str) and value[0] in ('=', '+', '-', '@', '\t', '\r'):
         return "'" + value
     return value
 
@@ -67,7 +67,7 @@ def validate_date(date_str, field='日期'):
         return (jsonify({'error': f'{field}格式错误，请使用YYYY-MM-DD'}), 400)
 
 
-def clamp_pagination(page, page_size, max_size=50):
+def clamp_pagination(page, page_size):
     """安全化分页参数，每页条数限制为 5/10/15 三档"""
     CHOICES = (5, 10, 15)
     try:
@@ -91,6 +91,8 @@ def month_to_range(month_str):
     """将 YYYY-MM 转换为日期范围"""
     try:
         y, m = int(month_str[:4]), int(month_str[5:7])
+        if not (1 <= m <= 12):
+            return None, None
         start = f'{y:04d}-{m:02d}-01'
         end = f'{y+1:04d}-01-01' if m == 12 else f'{y:04d}-{m+1:02d}-01'
         return start, end
