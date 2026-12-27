@@ -15,6 +15,8 @@
 | GET | `/api/kiwi-sales-report` | 报表统计 |
 | GET | `/api/kiwi-order-source` | 订单来源统计 |
 | GET | `/api/kiwi-sales/export` | 导出 CSV |
+| GET | `/api/kiwi-sales/import-template` | 下载 GBK 编码导入模板 |
+| POST | `/api/kiwi-sales/import` | 导入 CSV 订单 |
 
 ## 请求/响应示例
 
@@ -130,6 +132,15 @@ GET /api/kiwi-order-source?year=2026
 - 支持按客户、电话、年份筛选
 - 最多导出 10000 条
 
+### CSV 导入（v2.6.13）
+- `GET /api/kiwi-sales/import-template` 下载与导出字段相同的 GBK CSV 模板，可直接用 Excel 打开。
+- `POST /api/kiwi-sales/import` 使用 `multipart/form-data` 上传 `.csv` 文件，字段名为 `file`；需要登录。
+- 支持 GBK/GB18030、UTF-8、UTF-8 BOM。必须包含客户名、电话、地址、接单日期和有效支付金额；状态、运单号、规格、数量、销售人可选。
+- 数量列缺失或留空时按 0 导入；状态留空时默认为「未发货」。
+- 导出序号会被忽略；「规格」映射到订单的 `remark` 字段；日期支持 `YYYY-MM-DD`、`YYYY/M/D`、`YYYY.M.D`。
+- 订单追加到当前用户，不覆盖、不自动去重；无效行跳过，响应包含 `inserted`、`skipped` 和最多 10 条行号/原因明细。所有行无效时返回 400。
+- 文件最大 10MB，每次最多 10000 行。字段校验与手工创建订单一致。
+
 ## 查询参数
 
 ### GET /api/kiwi-sales
@@ -202,6 +213,7 @@ CREATE INDEX idx_kiwi_sales_user_created ON kiwi_sales(user_id, created_at DESC)
 | 规格 | remark |
 | 数量 | quantity |
 | 支付金额 | payment_amount |
+| 销售人 | salesperson |
 
 ## 订单复制
 
@@ -214,7 +226,7 @@ CREATE INDEX idx_kiwi_sales_user_created ON kiwi_sales(user_id, created_at DESC)
 适用场景：同一客户重复下单时，无需重新填写全部信息。
 
 ## 相关文件
-- `routes/kiwi_sales.py` - 路由实现 (421行)
+- `routes/kiwi_sales.py` - 销售订单、报表、导出与导入路由
 
 ## 相关链接
 - [[architecture/overview]] - 系统架构总览

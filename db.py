@@ -233,22 +233,6 @@ def init_db():
         if 'token_version' not in user_columns:
             cursor.execute("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0")
 
-        # 创建加班记录表
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS overtime_records (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                overtime_type TEXT NOT NULL,
-                date TEXT NOT NULL,
-                start_time TEXT NOT NULL,
-                end_time TEXT NOT NULL,
-                duration REAL NOT NULL,
-                remark TEXT DEFAULT '',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                user_id INTEGER,
-                FOREIGN KEY (user_id) REFERENCES users (id)
-            )
-        ''')
-
         # 创建记账表
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS expenses (
@@ -267,9 +251,6 @@ def init_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_articles_user_id ON articles(user_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_articles_updated_at ON articles(updated_at)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_kiwi_sales_user_id ON kiwi_sales(user_id)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_overtime_user_id ON overtime_records(user_id)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_overtime_date ON overtime_records(date)")
-        cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_overtime_user_date ON overtime_records(user_id, date)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_expenses_user_id ON expenses(user_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category)")

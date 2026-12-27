@@ -41,14 +41,6 @@ class TestPerformance:
         assert r.status_code == 200
         assert elapsed_ms < 1000, f"Kiwi report took {elapsed_ms:.0f}ms (threshold 1000ms)"
 
-    def test_overtime_stats_response_time(self, client, auth):
-        """加班统计查询 < 500ms"""
-        start = time.time()
-        r = client.get(f'{BASE}/overtime/stats', headers=auth)
-        elapsed_ms = (time.time() - start) * 1000
-        assert r.status_code == 200
-        assert elapsed_ms < 500, f"Overtime stats took {elapsed_ms:.0f}ms (threshold 500ms)"
-
     def test_expenses_stats_response_time(self, client, auth):
         """消费统计查询 < 500ms"""
         start = time.time()

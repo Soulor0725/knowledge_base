@@ -561,3 +561,73 @@ def export_monthly_summary():
     except Exception as e:
         logger.warning('export_monthly_summary failed: %s', e)
         return jsonify({'error': '导出月度事项统计失败'}), 500
+
+
+@articles_bp.route('/articles/yearly-summary', methods=['GET'])
+@login_required
+def yearly_summary():
+    """按年汇总工作日报所做事项。"""
+    year = request.args.get('year', datetime.now().year, type=int)
+    if not (2000 <= year <= 2100):
+        return jsonify({'error': '年份参数不合法'}), 400
+
+    months = []
+    all_daily = []
+    for month in range(1, 13):
+        daily = _collect_monthly_daily(year, month)
+        total_items = sum(len(d['items']) for d in daily)
+        months.append({
+            'month': month,
+            'days': len(daily),
+            'total_items': total_items,
+        })
+        all_daily.extend(daily)
+
+    all_daily.sort(key=lambda x: x['date'], reverse=True)
+    return jsonify({
+        'year': year,
+        'days': len(all_daily),
+        'total_items': sum(len(d['items']) for d in all_daily),
+        'months': months,
+        'daily': all_daily,
+    })
+
+
+@articles_bp.route('/articles/yearly-summary/export', methods=['GET'])
+@login_required
+def export_yearly_summary():
+    """按年导出工作日报所做事项为 GBK CSV。"""
+    year = request.args.get('year', datetime.now().year, type=int)
+    if not (2000 <= year <= 2100):
+        return jsonify({'error': '年份参数不合法'}), 400
+
+    daily = []
+    for month in range(1, 13):
+        daily.extend(_collect_monthly_daily(year, month))
+    daily.sort(key=lambda x: x['date'], reverse=True)
+
+    if not daily:
+        return jsonify({'error': '没有数据可导出'}), 404
+
+    try:
+        output = io.StringIO()
+        writer = csv.writer(output, lineterminator='\n')
+        writer.writerow(['序号', '日期', '分组', '事项'])
+        idx = 0
+        for d in daily:
+            for it in d['items']:
+                idx += 1
+                writer.writerow([
+                    idx,
+                    sanitize_csv_field(d['date']),
+                    sanitize_csv_field(it['group'] or ''),
+                    sanitize_csv_field(it['text'] or ''),
+                ])
+
+        csv_bytes = output.getvalue().encode('gbk')
+        response = Response(csv_bytes, mimetype='text/csv;charset=gbk')
+        response.headers['Content-Disposition'] = f'attachment; filename="yearly_summary_{year}.csv"'
+        return response
+    except Exception as e:
+        logger.warning('export_yearly_summary failed: %s', e)
+        return jsonify({'error': '导出年度事项统计失败'}), 500

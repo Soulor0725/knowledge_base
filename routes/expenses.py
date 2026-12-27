@@ -117,6 +117,7 @@ def get_expenses():
         request.args.get('page', 1, type=int),
         request.args.get('page_size', 5, type=int))
     date = request.args.get('date', '', type=str)
+    year = request.args.get('year', '', type=str)
     category = request.args.get('category', '', type=str)
     offset = (page - 1) * page_size
 
@@ -128,6 +129,13 @@ def get_expenses():
             return date_err
         conditions.append('date = ?')
         params.append(date)
+    if year:
+        yr_start, yr_end = year_to_range(year)
+        if yr_start and yr_end:
+            conditions.append('date >= ? AND date < ?')
+            params.extend([yr_start, yr_end])
+        else:
+            return jsonify({'error': '年份参数不合法'}), 400
     if category:
         conditions.append('category = ?')
         params.append(category)
@@ -567,6 +575,7 @@ def export_expenses():
             rows = cursor.fetchall()
         else:
             date = request.args.get('date', '')
+            year = request.args.get('year', '')
             category = request.args.get('category', '')
             conditions = ['user_id = ?']
             params = [g.user_id]
@@ -576,6 +585,13 @@ def export_expenses():
                     return date_err
                 conditions.append('date = ?')
                 params.append(date)
+            if year:
+                yr_start, yr_end = year_to_range(year)
+                if yr_start and yr_end:
+                    conditions.append('date >= ? AND date < ?')
+                    params.extend([yr_start, yr_end])
+                else:
+                    return jsonify({'error': '年份参数不合法'}), 400
             if category:
                 conditions.append('category = ?')
                 params.append(category)

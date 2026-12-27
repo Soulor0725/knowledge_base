@@ -135,3 +135,11 @@ def test_kiwi_sales_import_template_uses_excel_compatible_gbk(import_auth, impor
     assert response.status_code == 200
     assert response.mimetype == 'text/csv'
     assert response.data.decode('gbk').splitlines()[0] == ','.join(EXPORT_HEADERS)
+
+
+def test_health_endpoint_reports_current_app_version(import_client):
+    from config import APP_VERSION
+
+    response = import_client.get('/api/health')
+    assert response.status_code == 200
+    assert response.json['version'] == APP_VERSION

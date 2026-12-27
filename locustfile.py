@@ -22,7 +22,6 @@ class EchoUser(HttpUser):
     password = None
     article_ids = []
     expense_ids = []
-    overtime_ids = []
     kiwi_ids = []
 
     def on_start(self):
@@ -116,27 +115,6 @@ class EchoUser(HttpUser):
         self.client.get(f'{API_URL}/expenses/stats?year=2026', headers=self.headers,
                       name='/api/expenses/stats')
 
-    # ---- 加班接口 ----
-    @tag('overtime')
-    @task(1)
-    def list_overtime(self):
-        self.client.get(f'{API_URL}/overtime', headers=self.headers)
-
-    @tag('overtime')
-    @task(1)
-    def create_overtime(self):
-        resp = self.client.post(f'{API_URL}/overtime', headers=self.headers, json={
-            'overtime_type': 'weekday',
-            'date': '2026-07-07',
-            'start_time': '19:00',
-            'end_time': '21:00',
-            'remark': f'perf_{random_str()}'
-        }, name='/api/overtime [POST]')
-
-    @tag('overtime')
-    @task(1)
-    def overtime_stats(self):
-        self.client.get(f'{API_URL}/overtime/stats', headers=self.headers)
 
     # ---- 销售接口 ----
     @tag('kiwi')

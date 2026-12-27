@@ -1587,18 +1587,6 @@
                 <div id="categoryList"></div>
             </div>
             <div class="sidebar-section">
-                <h3 style="display:flex;align-items:center;gap:8px;justify-content:flex-start;"><i class="fa fa-clock-o" style="color: #60a5fa;"></i><span>加班管理</span></h3>
-                <div class="category-item" onclick="showOvertime()">
-                    <div class="category-left">
-                        <div class="category-dot" style="background:#4ade80;"></div>
-                        <span class="category-name">加班记录</span>
-                    </div>
-                    <div class="category-actions">
-                        <span class="category-count" id="overtimeCount">0</span>
-                    </div>
-                </div>
-            </div>
-            <div class="sidebar-section">
                 <h3 style="display:flex;align-items:center;gap:8px;justify-content:flex-start;"><i class="fa fa-lemon-o" style="color: #7CFC00;"></i><span>猕猴桃销售</span></h3>
                 <div class="category-item" onclick="showKiwiSales()">
                     <div class="category-left">
@@ -1647,8 +1635,8 @@
                 <div class="stat-item">日报 <span id="statArticles">0</span></div>
                 <div class="stat-item">收藏 <span id="statFavorites">0</span></div>
                 <div class="stat-item">浏览 <span id="statViews">0</span></div>
-                <div class="stat-item" onclick="openMonthlyStats()" style="cursor:pointer;" title="按月统计本月所做事项">
-                    <i class="fa fa-bar-chart" style="color:#60a5fa;"></i> <span>本月事项统计</span>
+                <div class="stat-item" onclick="openMonthlyStats()" style="cursor:pointer;" title="按月或按年统计工作日报事项，并导出 CSV">
+                    <i class="fa fa-bar-chart" style="color:#60a5fa;"></i> <span>事项统计（月 / 年）</span>
                 </div>
             </div>
             <div class="toolbar">
@@ -1843,117 +1831,6 @@
         </div>
     </div>
 
-    <!-- 加班记录模态框 -->
-    <div id="overtimeModal" class="modal">
-        <div class="modal-content" style="max-width: 500px;">
-            <div class="modal-header">
-                <h2 id="overtimeModalTitle">新增加班记录</h2>
-                <button class="close-btn" onclick="closeOvertimeModal()"><i class="fa fa-times"></i></button>
-            </div>
-            <form id="overtimeForm" onsubmit="saveOvertimeRecord(event)">
-                <input type="hidden" id="overtimeRecordId">
-                <div class="form-group">
-                    <label>加班类型 *</label>
-                    <select id="overtimeType" required onchange="onOvertimeTypeChange()">
-                        <option value="weekday">平时加班（18:30-23:59）</option>
-                        <option value="weekend">周末加班（08:30-23:59）</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>日期 *</label>
-                    <input type="date" id="overtimeDate" required>
-                </div>
-                <div class="form-group" style="display: flex; gap: 12px;">
-                    <div style="flex:1;">
-                        <label>开始时间 *</label>
-                        <div class="time-picker" onclick="toggleTimePicker(this)">
-                            <i class="fa fa-clock-o time-picker-icon"></i>
-                            <select class="time-hour" onchange="onTimeChange(this, 'overtimeStartTime')">
-                                <option value="">时</option>
-                                <option value="08">08</option>
-                                <option value="09">09</option>
-                                <option value="10">10</option>
-                                <option value="11">11</option>
-                                <option value="12">12</option>
-                                <option value="13">13</option>
-                                <option value="14">14</option>
-                                <option value="15">15</option>
-                                <option value="16">16</option>
-                                <option value="17">17</option>
-                                <option value="18">18</option>
-                                <option value="19">19</option>
-                                <option value="20">20</option>
-                                <option value="21">21</option>
-                                <option value="22">22</option>
-                                <option value="23">23</option>
-                            </select>
-                            <span class="time-picker-separator">-</span>
-                            <select class="time-minute" onchange="onTimeChange(this, 'overtimeStartTime')">
-                                <option value="">分</option>
-                                <option value="00">00</option><option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option>
-                                <option value="05">05</option><option value="06">06</option><option value="07">07</option><option value="08">08</option><option value="09">09</option>
-                                <option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option>
-                                <option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option>
-                                <option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option>
-                                <option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option>
-                                <option value="30">30</option><option value="31">31</option><option value="32">32</option><option value="33">33</option><option value="34">34</option>
-                                <option value="35">35</option><option value="36">36</option><option value="37">37</option><option value="38">38</option><option value="39">39</option>
-                                <option value="40">40</option><option value="41">41</option><option value="42">42</option><option value="43">43</option><option value="44">44</option>
-                                <option value="45">45</option><option value="46">46</option><option value="47">47</option><option value="48">48</option><option value="49">49</option>
-                                <option value="50">50</option><option value="51">51</option><option value="52">52</option><option value="53">53</option><option value="54">54</option>
-                                <option value="55">55</option><option value="56">56</option><option value="57">57</option><option value="58">58</option><option value="59">59</option>
-                            </select>
-                        </div>
-                        <input type="hidden" id="overtimeStartTime" required>
-                    </div>
-                    <div style="flex:1;">
-                        <label>结束时间 *</label>
-                        <div class="time-picker" onclick="toggleTimePicker(this)">
-                            <i class="fa fa-clock-o time-picker-icon"></i>
-                            <select class="time-hour" onchange="onTimeChange(this, 'overtimeEndTime')">
-                                <option value="">时</option>
-                                <option value="19">19</option>
-                                <option value="20">20</option>
-                                <option value="21">21</option>
-                                <option value="22">22</option>
-                                <option value="23">23</option>
-                            </select>
-                            <span class="time-picker-separator">-</span>
-                            <select class="time-minute" onchange="onTimeChange(this, 'overtimeEndTime')">
-                                <option value="">分</option>
-                                <option value="00">00</option><option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option>
-                                <option value="05">05</option><option value="06">06</option><option value="07">07</option><option value="08">08</option><option value="09">09</option>
-                                <option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option>
-                                <option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option>
-                                <option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option>
-                                <option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option>
-                                <option value="30">30</option><option value="31">31</option><option value="32">32</option><option value="33">33</option><option value="34">34</option>
-                                <option value="35">35</option><option value="36">36</option><option value="37">37</option><option value="38">38</option><option value="39">39</option>
-                                <option value="40">40</option><option value="41">41</option><option value="42">42</option><option value="43">43</option><option value="44">44</option>
-                                <option value="45">45</option><option value="46">46</option><option value="47">47</option><option value="48">48</option><option value="49">49</option>
-                                <option value="50">50</option><option value="51">51</option><option value="52">52</option><option value="53">53</option><option value="54">54</option>
-                                <option value="55">55</option><option value="56">56</option><option value="57">57</option><option value="58">58</option><option value="59">59</option>
-                            </select>
-                        </div>
-                        <input type="hidden" id="overtimeEndTime" required>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label>时长（小时）<span id="overtimeDurationHint" style="font-size:11px;color:#64748b;margin-left:4px;">自动计算</span></label>
-                    <input type="text" id="overtimeDuration" style="background: rgba(30, 41, 59, 0.5); color: #60a5fa; font-weight: 600;" onchange="onManualDurationChange()" placeholder="自动计算">
-                </div>
-                <div class="form-group">
-                    <label>工作内容</label>
-                    <input type="text" id="overtimeRemark" placeholder="可选填写工作内容" maxlength="100">
-                </div>
-                <div class="form-actions">
-                    <button type="button" class="btn btn-secondary" onclick="closeOvertimeModal()">取消</button>
-                    <button type="submit" class="btn btn-primary">保存</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <!-- 记账模态框 -->
     <div id="expenseModal" class="modal">
         <div class="modal-content" style="max-width: 500px;">
@@ -2050,15 +1927,17 @@
     <div id="monthlyStatsModal" class="modal">
         <div class="modal-content" style="max-width: 720px;">
             <div class="modal-header">
-                <h2>本月事项统计</h2>
+                <h2 id="monthlyStatsTitle">工作日报事项统计</h2>
                 <button class="close-btn" onclick="closeModal('monthlyStatsModal')"><i class="fa fa-times"></i></button>
             </div>
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-                <button class="btn btn-secondary" onclick="shiftMonthlyStats(-1)"><i class="fa fa-chevron-left"></i> 上月</button>
+                <button id="monthlyStatsModeMonth" class="btn btn-secondary" onclick="setMonthlyStatsMode('month')">月度统计</button>
+                <button id="monthlyStatsModeYear" class="btn btn-secondary" onclick="setMonthlyStatsMode('year')">年度统计</button>
+                <button id="monthlyStatsPrev" class="btn btn-secondary" onclick="shiftMonthlyStats(-1)"><i class="fa fa-chevron-left"></i> 上月</button>
                 <span id="monthlyStatsPeriod" style="color:#f8fafc;font-size:16px;font-weight:600;">本月</span>
-                <button class="btn btn-secondary" onclick="shiftMonthlyStats(1)">下月 <i class="fa fa-chevron-right"></i></button>
-                <button class="btn btn-secondary" onclick="resetMonthlyStats()" style="margin-left:auto;">回到本月</button>
-                <button class="btn btn-secondary" onclick="exportMonthlyStats()"><i class="fa fa-download"></i> 导出</button>
+                <button id="monthlyStatsNext" class="btn btn-secondary" onclick="shiftMonthlyStats(1)">下月 <i class="fa fa-chevron-right"></i></button>
+                <button id="monthlyStatsReset" class="btn btn-secondary" onclick="resetMonthlyStats()" style="margin-left:auto;">回到本月</button>
+                <button id="monthlyStatsExport" class="btn btn-secondary" onclick="exportMonthlyStats()"><i class="fa fa-download"></i> 导出月度</button>
             </div>
             <div id="monthlyStatsSummary" style="display:flex;gap:12px;margin-bottom:20px;"></div>
             <div id="monthlyStatsBody" style="max-height:60vh;overflow:auto;"></div>
@@ -2661,24 +2540,6 @@ function openProfileModal() {
             }
         }
 
-        // 加载加班记录数量
-        async function loadOvertimeCount() {
-            try {
-                const response = await fetchWithTimeout(`${API_URL}/overtime?page=1&page_size=1`, {
-                    headers: getAuthHeaders()
-                });
-                if (!response.ok) return;
-                const data = await response.json();
-                if (data && data.total !== undefined) {
-                    document.getElementById('overtimeCount').textContent = data.total;
-                }
-            } catch (error) {
-                console.error('加载加班记录数量失败:', error);
-                const el = document.getElementById('overtimeCount');
-                if (el) el.textContent = '加载失败';
-            }
-        }
-
         // 导出猕猴桃销售订单到Excel - 调用后端GBK编码API
         async function exportKiwiSalesToExcel() {
             const exportBtn = document.querySelector('button[onclick="exportKiwiSalesToExcel()"]');
@@ -2898,9 +2759,6 @@ function openProfileModal() {
             
             // 加载猕猴桃销售订单数量
             loadKiwiSalesCount();
-            
-            // 加载加班记录数量
-            loadOvertimeCount();
             
             // 加载记账记录数量
             loadExpenseCount();
@@ -4272,6 +4130,7 @@ function openProfileModal() {
         let expenseCurrentPage = 1;
         let expensePageSize = 5;
         let expenseDateFilter = '';
+        let expenseYearFilter = '';
         let expenseCategoryFilter = '';
         let selectedExpenseIds = new Set();
         const EXPENSE_CATEGORIES = ['餐饮','饮品','水果','菜肉米面油','香烟','交通','电费','燃气费','水费','话费','网费','暖气费','物业费','日用品','零食','快递','其他'];
@@ -4281,6 +4140,7 @@ function openProfileModal() {
             try {
                 let url = `${API_URL}/expenses?page=${expenseCurrentPage}&page_size=${expensePageSize}`;
                 if (expenseDateFilter) url += `&date=${encodeURIComponent(expenseDateFilter)}`;
+                if (expenseYearFilter) url += `&year=${encodeURIComponent(expenseYearFilter)}`;
                 if (expenseCategoryFilter) url += `&category=${encodeURIComponent(expenseCategoryFilter)}`;
                 const response = await fetchWithTimeout(url, { headers: getAuthHeaders() });
                 if (!response.ok) throw new Error('加载失败');
@@ -4306,6 +4166,12 @@ function openProfileModal() {
             const totalEl = document.getElementById('expenseTodayTotal');
             const countEl = document.getElementById('expenseTodayCount');
             if (!labelEl && !totalEl && !countEl) return;
+            if (expenseYearFilter) {
+                if (labelEl) labelEl.textContent = `${expenseYearFilter}年筛选`;
+                if (totalEl) totalEl.textContent = '-';
+                if (countEl) countEl.textContent = expenseTotal;
+                return;
+            }
             // 摘要始终跟随当前所选日期
             const date = expenseDateFilter || todayLocalISO();
             try {
@@ -4378,12 +4244,18 @@ function openProfileModal() {
             window.scrollTo(0, 0);
             expenseCurrentPage = 1;
             expenseDateFilter = '';
+            expenseYearFilter = '';
             expenseCategoryFilter = '';
             selectedExpenseIds.clear();
             const toolbar = document.querySelector('.toolbar');
             if (toolbar) toolbar.style.display = 'none';
             updateStatsBarVisibility(true);
             const defaultDate = todayLocalISO();
+            const currentYear = new Date().getFullYear();
+            let expenseYearHtml = '<option value="">全部年份</option>';
+            for (let y = currentYear + 1; y >= currentYear - 5; y--) {
+                expenseYearHtml += `<option value="${y}">${y}年</option>`;
+            }
             document.getElementById('articleList').innerHTML = `
                 <div id="expenseSection" style="padding: 20px;">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
@@ -4396,6 +4268,10 @@ function openProfileModal() {
                         <div style="display:flex;align-items:center;gap:8px;">
                             <label style="font-size:12px;color:#94a3b8;">日消费：</label>
                             <input type="date" id="expenseDateFilter" value="${defaultDate}" onchange="filterExpenseByDate()" style="padding:8px 12px;border:1px solid rgba(148,163,184,0.2);border-radius:6px;background:rgba(30,41,59,0.8);color:#cbd5e1;font-size:12px;">
+                        </div>
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <label style="font-size:12px;color:#94a3b8;">年份：</label>
+                            <select id="expenseYearFilter" onchange="filterExpenseByYear()" style="padding:8px 12px;border:1px solid rgba(148,163,184,0.2);border-radius:6px;background:rgba(30,41,59,0.8);color:#cbd5e1;font-size:12px;">${expenseYearHtml}</select>
                         </div>
                         <div style="display:flex;align-items:center;gap:8px;">
                             <label style="font-size:12px;color:#94a3b8;">分类：</label>
@@ -4430,6 +4306,18 @@ function openProfileModal() {
 
         function filterExpenseByDate() {
             expenseDateFilter = document.getElementById('expenseDateFilter').value;
+            expenseYearFilter = '';
+            const yearEl = document.getElementById('expenseYearFilter');
+            if (yearEl) yearEl.value = '';
+            expenseCurrentPage = 1;
+            loadExpenses();
+        }
+
+        function filterExpenseByYear() {
+            expenseYearFilter = document.getElementById('expenseYearFilter').value;
+            expenseDateFilter = '';
+            const dateEl = document.getElementById('expenseDateFilter');
+            if (dateEl) dateEl.value = '';
             expenseCurrentPage = 1;
             loadExpenses();
         }
@@ -4443,8 +4331,11 @@ function openProfileModal() {
         function resetExpenseFilter() {
             const today = todayLocalISO();
             expenseDateFilter = today;
+            expenseYearFilter = '';
             expenseCategoryFilter = '';
             document.getElementById('expenseDateFilter').value = today;
+            const yearEl = document.getElementById('expenseYearFilter');
+            if (yearEl) yearEl.value = '';
             document.getElementById('expenseCategoryFilter').value = '';
             expenseCurrentPage = 1;
             loadExpenses();
@@ -4613,13 +4504,18 @@ function openProfileModal() {
                     body = JSON.stringify({ ids: Array.from(selectedExpenseIds) });
                     if (!confirm(`确定要导出选中的 ${selectedExpenseIds.size} 条记录吗？`)) return;
                 } else {
-                    // 如果没有选中，导出当前所选日期的记录
-                    if (!expenseDateFilter) expenseDateFilter = todayLocalISO();
-                    url += `?date=${encodeURIComponent(expenseDateFilter)}`;
+                    // 如果没有选中，导出当前所选年份或日期的记录
+                    if (expenseYearFilter) {
+                        url += `?year=${encodeURIComponent(expenseYearFilter)}`;
+                    } else {
+                        if (!expenseDateFilter) expenseDateFilter = todayLocalISO();
+                        url += `?date=${encodeURIComponent(expenseDateFilter)}`;
+                    }
                     if (expenseCategoryFilter) {
                         url += `&category=${encodeURIComponent(expenseCategoryFilter)}`;
                     }
-                    if (!confirm(`确定要导出 ${expenseDateFilter} 的消费记录吗？`)) return;
+                    const exportLabel = expenseYearFilter ? `${expenseYearFilter}年的消费记录` : `${expenseDateFilter}的消费记录`;
+                    if (!confirm(`确定要导出 ${exportLabel} 吗？`)) return;
                 }
 
                 if (exportBtn) {
@@ -4781,7 +4677,7 @@ function openProfileModal() {
             const currentMonth = now.getMonth() + 1;
             const cmStr = String(currentMonth).padStart(2, '0');
             let yearHtml = '';
-            for (let y = currentYear; y >= currentYear - 2; y--) {
+            for (let y = currentYear + 1; y >= currentYear - 5; y--) {
                 yearHtml += `<option value="${y}" ${y === currentYear ? 'selected' : ''}>${y}年</option>`;
             }
             let startMonthHtml = '';
@@ -5366,612 +5262,6 @@ function openProfileModal() {
             el.innerHTML = html;
         }
 
-        // ===== 加班管理模块 =====
-        let overtimeData = [];
-        let overtimeTotal = 0;
-        let overtimeCurrentPage = 1;
-        let overtimePageSize = 5;
-        let overtimeMonthFilter = '';
-        let selectedOvertimeIds = new Set();
-
-        async function loadOvertimeRecords() {
-            try {
-                let url = `${API_URL}/overtime?page=${overtimeCurrentPage}&page_size=${overtimePageSize}`;
-                if (overtimeMonthFilter) url += `&month=${overtimeMonthFilter}`;
-                const response = await fetchWithTimeout(url, { headers: getAuthHeaders() });
-                if (!response.ok) throw new Error('加载失败');
-                const result = await response.json();
-                overtimeData = result.records;
-                overtimeTotal = result.total;
-                document.getElementById('overtimeCount').textContent = overtimeTotal;
-                renderOvertimeTable();
-                renderOvertimePagination();
-                await loadOvertimeStats();
-                const selectAll = document.getElementById('selectAllOvertime');
-                if (selectAll) selectAll.checked = false;
-                updateDeleteSelectedBtn();
-            } catch (error) {
-                console.error('加载加班记录失败:', error);
-                const el = document.getElementById('overtimeTableBody');
-                if (el) el.innerHTML = '<div class="empty-state-card"><i class="fa fa-exclamation-triangle"></i><p>加载失败，请刷新重试</p></div>';
-            }
-        }
-
-        async function loadOvertimeStats() {
-            try {
-                let url = `${API_URL}/overtime/stats`;
-                if (overtimeMonthFilter) url += `?month=${overtimeMonthFilter}`;
-                const response = await fetchWithTimeout(url, { headers: getAuthHeaders() });
-                if (!response.ok) return;
-                const stats = await response.json();
-                const statsEl = document.getElementById('overtimeStats');
-                if (statsEl) {
-                    statsEl.innerHTML = `
-                        <div style="display:flex;gap:16px;flex-wrap:wrap;">
-                            <div style="flex:1;min-width:140px;background:rgba(244,114,182,0.1);border:1px solid rgba(244,114,182,0.2);border-radius:10px;padding:16px;text-align:center;">
-                                <div style="font-size:24px;font-weight:700;color:#f472b6;">${parseFloat(stats.weekday_total).toFixed(1)}</div>
-                                <div style="font-size:12px;color:#94a3b8;margin-top:4px;">平时加班(h)</div>
-                            </div>
-                            <div style="flex:1;min-width:140px;background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.2);border-radius:10px;padding:16px;text-align:center;">
-                                <div style="font-size:24px;font-weight:700;color:#3b82f6;">${parseFloat(stats.weekend_total).toFixed(1)}</div>
-                                <div style="font-size:12px;color:#94a3b8;margin-top:4px;">周末加班(h)</div>
-                            </div>
-                            <div style="flex:1;min-width:140px;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.2);border-radius:10px;padding:16px;text-align:center;">
-                                <div style="font-size:24px;font-weight:700;color:#22c55e;">${parseFloat(stats.total_hours).toFixed(1)}</div>
-                                <div style="font-size:12px;color:#94a3b8;margin-top:4px;">总加班(h)</div>
-                            </div>
-                            <div style="flex:1;min-width:140px;background:rgba(168,85,247,0.1);border:1px solid rgba(168,85,247,0.2);border-radius:10px;padding:16px;text-align:center;">
-                                <div style="font-size:24px;font-weight:700;color:#a855f7;">${stats.total_count}</div>
-                                <div style="font-size:12px;color:#94a3b8;margin-top:4px;">记录条数</div>
-                            </div>
-                        </div>
-                    `;
-                }
-            } catch (error) {
-                console.error('加载统计失败:', error);
-                const statsEl = document.getElementById('overtimeStats');
-                if (statsEl) statsEl.innerHTML = '<div class="error-message">加载统计失败</div>';
-            }
-        }
-
-        function renderOvertimeTable() {
-            const tbody = document.getElementById('overtimeTableBody');
-            if (!tbody) return;
-            if (overtimeData.length === 0) {
-                tbody.innerHTML = '<div class="empty-state-card"><i class="fa fa-inbox"></i><p>暂无加班记录</p></div>';
-                return;
-            }
-            tbody.innerHTML = overtimeData.map((r, i) => `
-                <div class="data-row" style="display:grid;grid-template-columns:40px 1fr 1fr 1.2fr 1fr 1fr 1fr 2fr 1fr;align-items:center;padding:12px 16px;border-bottom:1px solid rgba(148,163,184,0.1);font-size:13px;box-sizing:border-box;">
-                    <div style="display:flex;align-items:center;justify-content:center;"><input type="checkbox" class="overtime-checkbox" data-id="${r.id}" onchange="toggleOvertimeSelect(${r.id})" ${selectedOvertimeIds.has(r.id)?'checked':''} style="cursor:pointer;"></div>
-                    <div style="color:#94a3b8;text-align:center;">${(overtimeCurrentPage - 1) * overtimePageSize + i + 1}</div>
-                    <div style="text-align:center;">${escapeHtml(r.date)}</div>
-                    <div style="text-align:center;"><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;${r.overtime_type === 'weekday' ? 'background:rgba(244,114,182,0.15);color:#f472b6;' : 'background:rgba(59,130,246,0.15);color:#3b82f6;'}">${r.overtime_type === 'weekday' ? '平时加班' : '周末加班'}</span></div>
-                    <div style="color:#cbd5e1;text-align:center;">${escapeHtml(r.start_time)}</div>
-                    <div style="color:#cbd5e1;text-align:center;">${escapeHtml(r.end_time)}</div>
-                    <div style="color:#60a5fa;font-weight:600;text-align:center;">${parseFloat(r.duration).toFixed(1)}h</div>
-                    <div style="color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:0 8px;" title="${escapeHtml(r.remark || '')}">${escapeHtml(r.remark) || '-'}</div>
-                    <div style="display:flex;gap:6px;justify-content:center;">
-                        <button onclick="editOvertimeRecord(${r.id})" class="action-icon-btn edit" title="编辑"><i class="fa fa-pencil"></i></button>
-                        <button onclick="deleteOvertimeRecord(${r.id})" class="action-icon-btn delete" title="删除"><i class="fa fa-trash"></i></button>
-                    </div>
-                </div>
-            `).join('');
-        }
-
-        function renderOvertimePagination() {
-            renderPaginationComponent({
-                containerId: 'overtimePagination',
-                total: overtimeTotal,
-                currentPage: overtimeCurrentPage,
-                pageSize: overtimePageSize,
-                onPageChange: changeOvertimePage,
-                onPageSizeChange: changeOvertimePageSize,
-                itemName: '条'
-            });
-        }
-
-        function changeOvertimePageSize(size) {
-            overtimePageSize = parseInt(size);
-            overtimeCurrentPage = 1;
-            loadOvertimeRecords();
-        }
-
-        function changeOvertimePage(page) {
-            const totalPages = Math.ceil(overtimeTotal / overtimePageSize);
-            if (page < 1 || page > totalPages) return;
-            overtimeCurrentPage = page;
-            loadOvertimeRecords();
-        }
-
-        let isManualDuration = false;
-
-        // 自定义时间选择器函数
-        function toggleTimePicker(picker) {
-            // 阻止事件冒泡，避免触发其他点击事件
-            event.stopPropagation();
-        }
-
-        function onTimeChange(select, hiddenId) {
-            const picker = select.closest('.time-picker');
-            const hourSelect = picker.querySelector('.time-hour');
-            const minuteSelect = picker.querySelector('.time-minute');
-            const hour = hourSelect.value;
-            const minute = minuteSelect.value;
-            const hiddenInput = document.getElementById(hiddenId);
-
-            if (hour && minute) {
-                hiddenInput.value = `${hour}:${minute}`;
-            } else if (hour) {
-                hiddenInput.value = `${hour}:00`;
-            } else {
-                hiddenInput.value = '';
-            }
-            calcOvertimeDuration();
-        }
-
-        function setTimePickerValue(pickerId, timeValue) {
-            const hiddenInput = document.getElementById(pickerId);
-            if (!hiddenInput) return;
-            const picker = hiddenInput.parentElement.querySelector('.time-picker');
-            if (!picker) return;
-            const hourSelect = picker.querySelector('.time-hour');
-            const minuteSelect = picker.querySelector('.time-minute');
-
-            if (timeValue && timeValue.includes(':')) {
-                const [hour, minute] = timeValue.split(':');
-                hourSelect.value = hour;
-                minuteSelect.value = minute;
-                hiddenInput.value = timeValue;
-            } else {
-                hourSelect.value = '';
-                minuteSelect.value = '';
-                hiddenInput.value = '';
-            }
-        }
-
-        function getTimePickerValue(pickerId) {
-            const hiddenInput = document.getElementById(pickerId);
-            return hiddenInput ? hiddenInput.value : '';
-        }
-
-        function buildHourOptions(selectEl, startHour, endHour, placeholder) {
-            const currentVal = selectEl.value;
-            selectEl.innerHTML = `<option value="">${placeholder || '时'}</option>`;
-            for (let h = startHour; h <= endHour; h++) {
-                const v = String(h).padStart(2, '0');
-                selectEl.innerHTML += `<option value="${v}">${v}</option>`;
-            }
-            if (currentVal && [...selectEl.options].some(o => o.value === currentVal)) {
-                selectEl.value = currentVal;
-            } else {
-                selectEl.value = '';
-            }
-        }
-
-        function onOvertimeTypeChange() {
-            isManualDuration = false;
-            const type = _$('overtimeType').value;
-            const startTimePicker = document.getElementById('overtimeStartTime').parentElement.querySelector('.time-picker');
-            const endTimePicker = document.getElementById('overtimeEndTime').parentElement.querySelector('.time-picker');
-            if (type === 'weekday') {
-                buildHourOptions(startTimePicker.querySelector('.time-hour'), 18, 23);
-                buildHourOptions(endTimePicker.querySelector('.time-hour'), 18, 23);
-            } else {
-                buildHourOptions(startTimePicker.querySelector('.time-hour'), 8, 23);
-                buildHourOptions(endTimePicker.querySelector('.time-hour'), 8, 23);
-            }
-            const startVal = getTimePickerValue('overtimeStartTime');
-            const endVal = getTimePickerValue('overtimeEndTime');
-            if (startVal && startVal.includes(':')) {
-                const [h, m] = startVal.split(':');
-                startTimePicker.querySelector('.time-hour').value = h;
-                startTimePicker.querySelector('.time-minute').value = m;
-            }
-            if (endVal && endVal.includes(':')) {
-                const [h, m] = endVal.split(':');
-                endTimePicker.querySelector('.time-hour').value = h;
-                endTimePicker.querySelector('.time-minute').value = m;
-            }
-            calcOvertimeDuration();
-        }
-
-        function calcOvertimeDuration() {
-            if (isManualDuration) return;
-            const hint = document.getElementById('overtimeDurationHint');
-            if (hint) hint.textContent = '自动计算';
-            const type = _$('overtimeType').value;
-            const start = getTimePickerValue('overtimeStartTime');
-            const end = getTimePickerValue('overtimeEndTime');
-            const durationEl = _$('overtimeDuration');
-            if (!end) { durationEl.value = ''; return; }
-            // 规则变更日期：2026-07-27 起平时加班从18:30开始计算
-            const RULE_CHANGE_DATE = '2026-07-27';
-            const recordDate = _$('overtimeDate').value;
-            let diffMin;
-            if (type === 'weekday') {
-                const baseTime = (recordDate && recordDate >= RULE_CHANGE_DATE) ? '18:30' : '19:00';
-                const base = new Date('2000-01-01T' + baseTime);
-                const e = new Date('2000-01-01T' + end);
-                diffMin = (e - base) / 60000;
-            } else {
-                if (!start) { durationEl.value = ''; return; }
-                diffMin = (new Date('2000-01-01T' + end) - new Date('2000-01-01T' + start)) / 60000;
-                const s = new Date('2000-01-01T' + start);
-                const e = new Date('2000-01-01T' + end);
-                const ls = new Date('2000-01-01T12:00');
-                const le = new Date('2000-01-01T14:00');
-                if (s < le && e > ls) {
-                    const os = s > ls ? s : ls;
-                    const oe = e < le ? e : le;
-                    diffMin -= (oe - os) / 60000;
-                }
-            }
-            if (diffMin <= 0) { durationEl.value = '时间无效'; return; }
-            durationEl.value = (diffMin / 60).toFixed(1) + ' 小时';
-        }
-
-        function onManualDurationChange() {
-            isManualDuration = true;
-            const hint = document.getElementById('overtimeDurationHint');
-            if (hint) hint.textContent = '手动输入';
-        }
-
-        let overtimeTab = 'records'; // 'records' or 'monthly'
-
-        function showOvertime() {
-            window.scrollTo(0, 0);
-            overtimeCurrentPage = 1;
-            overtimeMonthFilter = '';
-            overtimeTab = 'records';
-            selectedOvertimeIds.clear();
-            const toolbar = document.querySelector('.toolbar');
-            if (toolbar) toolbar.style.display = 'none';
-            updateStatsBarVisibility(true);
-            const now = new Date();
-            const defaultMonth = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-            document.getElementById('articleList').innerHTML = `
-                <div id="overtimeSection" style="padding: 20px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-                        <h2 style="color:#94a3b8;margin:0;font-size:18px;font-weight:500;"><i class="fa fa-clock-o" style="color:#f472b6;margin-right:8px;"></i> 加班记录管理</h2>
-                    </div>
-                    <div id="overtimeStats" style="margin-bottom:20px;"></div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;border-bottom:1px solid rgba(148,163,184,0.15);padding-bottom:0;">
-                        <div style="display:flex;gap:0;">
-                            <button onclick="switchOvertimeTab('records')" id="overtimeTabRecords" style="padding:10px 20px;border:none;background:none;color:#f472b6;font-size:13px;font-weight:600;border-bottom:2px solid #f472b6;cursor:pointer;transition:all 0.2s;">加班记录</button>
-                            <button onclick="switchOvertimeTab('monthly')" id="overtimeTabMonthly" style="padding:10px 20px;border:none;background:none;color:#94a3b8;font-size:13px;font-weight:500;border-bottom:2px solid transparent;cursor:pointer;transition:all 0.2s;">月加班统计</button>
-                        </div>
-                        <button id="overtimeAddBtn" class="btn btn-secondary" onclick="openOvertimeModal()" style="padding:8px 16px;border:1px solid rgba(148,163,184,0.1);background:rgba(255,255,255,0.05);color:#cbd5e1;border-radius:8px;cursor:pointer;font-size:12px;font-weight:500;transition:all 0.3s ease;">+ 新增记录</button>
-                    </div>
-                    <div id="overtimeTabContent"></div>
-                </div>
-            `;
-            overtimeMonthFilter = defaultMonth;
-            renderOvertimeRecordsTab();
-        }
-
-        function switchOvertimeTab(tab) {
-            overtimeTab = tab;
-            document.getElementById('overtimeTabRecords').style.color = tab === 'records' ? '#f472b6' : '#94a3b8';
-            document.getElementById('overtimeTabRecords').style.fontWeight = tab === 'records' ? '600' : '500';
-            document.getElementById('overtimeTabRecords').style.borderBottom = tab === 'records' ? '2px solid #f472b6' : '2px solid transparent';
-            document.getElementById('overtimeTabMonthly').style.color = tab === 'monthly' ? '#f472b6' : '#94a3b8';
-            document.getElementById('overtimeTabMonthly').style.fontWeight = tab === 'monthly' ? '600' : '500';
-            document.getElementById('overtimeTabMonthly').style.borderBottom = tab === 'monthly' ? '2px solid #f472b6' : '2px solid transparent';
-            // 月加班统计tab隐藏新增按钮
-            document.getElementById('overtimeAddBtn').style.display = tab === 'records' ? '' : 'none';
-            if (tab === 'records') {
-                renderOvertimeRecordsTab();
-            } else {
-                renderOvertimeMonthlyTab();
-            }
-        }
-
-        function renderOvertimeRecordsTab() {
-            const now = new Date();
-            const defaultMonth = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-            if (!overtimeMonthFilter) overtimeMonthFilter = defaultMonth;
-            document.getElementById('overtimeTabContent').innerHTML = `
-                <div id="overtimeRecordsPanel">
-                    <div style="display:flex;align-items:center;margin-bottom:15px;gap:10px;">
-                        <div style="display:flex;align-items:center;gap:8px;">
-                            <label style="font-size:12px;color:#94a3b8;">月份：</label>
-                            <input type="month" id="overtimeMonthFilter" value="${overtimeMonthFilter}" onchange="filterOvertimeByMonth()" style="padding:8px 12px;border:1px solid rgba(148,163,184,0.2);border-radius:6px;background:rgba(30,41,59,0.8);color:#cbd5e1;font-size:12px;">
-                        </div>
-                        <button class="btn btn-secondary" onclick="resetOvertimeFilter()" style="padding:8px 16px;font-size:12px;font-weight:500;"><i class="fa fa-refresh"></i> 重置</button>
-                        <button class="btn btn-danger" id="deleteSelectedOvertimeBtn" onclick="deleteSelectedOvertimeRecords()" style="padding:8px 16px;font-size:12px;font-weight:500;display:none;"><i class="fa fa-trash"></i> 删除选中 (<span id="selectedOvertimeCount">0</span>)</button>
-                    </div>
-                    <div style="border:1px solid rgba(148,163,184,0.1);border-radius:10px;overflow:hidden;">
-                        <div style="display:grid;grid-template-columns:40px 1fr 1fr 1.2fr 1fr 1fr 1fr 2fr 1fr;padding:12px 16px;background:rgba(30,41,59,0.6);border-bottom:1px solid rgba(148,163,184,0.15);font-size:12px;color:#94a3b8;font-weight:600;scrollbar-gutter:stable;box-sizing:border-box;">
-                            <div style="display:flex;align-items:center;justify-content:center;"><input type="checkbox" id="selectAllOvertime" onchange="toggleSelectAllOvertime()" style="cursor:pointer;"></div><div style="text-align:center;">序号</div><div style="text-align:center;">日期</div><div style="text-align:center;">类型</div><div style="text-align:center;">开始</div><div style="text-align:center;">结束</div><div style="text-align:center;">时长</div><div style="text-align:left;padding-left:8px;">工作内容</div><div style="text-align:center;">操作</div>
-                        </div>
-                        <div id="overtimeTableBody"></div>
-                    </div>
-                    <div id="overtimePagination" class="pagination" style="display:flex;justify-content:center;align-items:center;gap:8px;margin-top:16px;padding:12px;background:rgba(30,41,59,0.5);border-radius:8px;border:1px solid rgba(148,163,184,0.1);"></div>
-                </div>
-            `;
-            loadOvertimeRecords();
-        }
-
-        function renderOvertimeMonthlyTab() {
-            const now = new Date();
-            // 工资压一个月：每月21日开始统计
-            // 1-20号：属于上月21日到本月20日的周期，统计为下月（当前月+1）
-            // 21-31号：属于本月21日到下月20日的周期，统计为下下月（当前月+2）
-            const day = now.getDate();
-            let statMonth = now.getMonth() + 1; // 当前月份(1-12)
-            let statYear = now.getFullYear();
-            if (day >= 21) {
-                statMonth += 2; // 21-31号：本月21日到下月20日的加班统计为下下月
-            } else {
-                statMonth += 1; // 1-20号：上月21日到本月20日的加班统计为下月
-            }
-            // 处理跨年
-            if (statMonth > 12) {
-                statMonth -= 12;
-                statYear += 1;
-            }
-            const defaultMonth = statYear + '-' + String(statMonth).padStart(2, '0');
-            document.getElementById('overtimeTabContent').innerHTML = `
-                <div id="overtimeMonthlyPanel">
-                    <div style="display:flex;align-items:center;margin-bottom:20px;gap:10px;">
-                        <div style="display:flex;align-items:center;gap:8px;">
-                            <label style="font-size:12px;color:#94a3b8;">统计月份：</label>
-                            <input type="month" id="overtimeMonthlyFilter" value="${defaultMonth}" onchange="loadOvertimeMonthlyStats()" style="padding:8px 12px;border:1px solid rgba(148,163,184,0.2);border-radius:6px;background:rgba(30,41,59,0.8);color:#cbd5e1;font-size:12px;">
-                            <button class="btn btn-secondary" onclick="resetOvertimeMonthlyFilter()" style="padding:8px 16px;font-size:12px;font-weight:500;"><i class="fa fa-refresh"></i> 重置</button>
-                        </div>
-                    </div>
-                    <div id="overtimeMonthlyPeriod" style="margin-bottom:16px;padding:12px 16px;background:rgba(30,41,59,0.4);border:1px solid rgba(148,163,184,0.1);border-radius:8px;color:#94a3b8;font-size:13px;"></div>
-                    <div id="overtimeMonthlyStats"></div>
-                </div>
-            `;
-            loadOvertimeMonthlyStats();
-        }
-
-        async function loadOvertimeMonthlyStats() {
-            const month = document.getElementById('overtimeMonthlyFilter').value;
-            if (!month) return;
-
-            try {
-                const response = await fetchWithTimeout(`${API_URL}/overtime/stats/monthly?month=${month}`, { headers: getAuthHeaders() });
-                if (!response.ok) return;
-                const stats = await response.json();
-                const periodEl = document.getElementById('overtimeMonthlyPeriod');
-                if (periodEl) {
-                    periodEl.innerHTML = `<i class="fa fa-calendar" style="margin-right:6px;color:#60a5fa;"></i>统计周期：<strong style="color:#cbd5e1;">${stats.period_start}</strong> 至 <strong style="color:#cbd5e1;">${stats.period_end}</strong>（共 ${stats.total_count} 条记录）`;
-                }
-                const statsEl = document.getElementById('overtimeMonthlyStats');
-                if (statsEl) {
-                    statsEl.innerHTML = `
-                        <div style="display:flex;gap:16px;flex-wrap:wrap;">
-                            <div style="flex:1;min-width:140px;background:rgba(244,114,182,0.1);border:1px solid rgba(244,114,182,0.2);border-radius:10px;padding:16px;text-align:center;">
-                                <div style="font-size:24px;font-weight:700;color:#f472b6;">${parseFloat(stats.weekday_total).toFixed(1)}</div>
-                                <div style="font-size:12px;color:#94a3b8;margin-top:4px;">平时加班(h)</div>
-                            </div>
-                            <div style="flex:1;min-width:140px;background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.2);border-radius:10px;padding:16px;text-align:center;">
-                                <div style="font-size:24px;font-weight:700;color:#3b82f6;">${parseFloat(stats.weekend_total).toFixed(1)}</div>
-                                <div style="font-size:12px;color:#94a3b8;margin-top:4px;">周末加班(h)</div>
-                            </div>
-                            <div style="flex:1;min-width:140px;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.2);border-radius:10px;padding:16px;text-align:center;">
-                                <div style="font-size:24px;font-weight:700;color:#22c55e;">${parseFloat(stats.total_hours).toFixed(1)}</div>
-                                <div style="font-size:12px;color:#94a3b8;margin-top:4px;">总加班(h)</div>
-                            </div>
-                            <div style="flex:1;min-width:140px;background:rgba(168,85,247,0.1);border:1px solid rgba(168,85,247,0.2);border-radius:10px;padding:16px;text-align:center;">
-                                <div style="font-size:24px;font-weight:700;color:#a855f7;">${stats.total_count}</div>
-                                <div style="font-size:12px;color:#94a3b8;margin-top:4px;">记录条数</div>
-                            </div>
-                        </div>
-                    `;
-                }
-            } catch (error) {
-                console.error('加载月度统计失败:', error);
-                const statsEl = document.getElementById('overtimeMonthlyStats');
-                if (statsEl) statsEl.innerHTML = '<div class="error-message">加载月度统计失败</div>';
-            }
-        }
-
-        function resetOvertimeMonthlyFilter() {
-            const now = new Date();
-            // 工资压一个月：每月21日开始统计
-            const day = now.getDate();
-            let statMonth = now.getMonth() + 1;
-            let statYear = now.getFullYear();
-            if (day >= 21) {
-                statMonth += 2;
-            } else {
-                statMonth += 1;
-            }
-            if (statMonth > 12) {
-                statMonth -= 12;
-                statYear += 1;
-            }
-            const defaultMonth = statYear + '-' + String(statMonth).padStart(2, '0');
-            document.getElementById('overtimeMonthlyFilter').value = defaultMonth;
-            loadOvertimeMonthlyStats();
-        }
-
-        function filterOvertimeByMonth() {
-            overtimeMonthFilter = document.getElementById('overtimeMonthFilter').value;
-            overtimeCurrentPage = 1;
-            loadOvertimeRecords();
-        }
-
-        function resetOvertimeFilter() {
-            const now = new Date();
-            overtimeMonthFilter = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-            document.getElementById('overtimeMonthFilter').value = overtimeMonthFilter;
-            overtimeCurrentPage = 1;
-            loadOvertimeRecords();
-        }
-
-        function openOvertimeModal(id = null) {
-            isManualDuration = false;
-            document.getElementById('overtimeModal').classList.add('active');
-            document.getElementById('overtimeForm').reset();
-            document.getElementById('overtimeRecordId').value = '';
-            document.getElementById('overtimeModalTitle').textContent = '新增加班记录';
-            _$('overtimeDuration').value = '';
-            document.getElementById('overtimeDurationHint').textContent = '自动计算';
-            // 重置时间选择器
-            setTimePickerValue('overtimeStartTime', '');
-            setTimePickerValue('overtimeEndTime', '');
-            if (!id) {
-                _$('overtimeDate').value = todayLocalISO();
-            }
-            onOvertimeTypeChange();
-            if (id) {
-                const r = overtimeData.find(x => x.id === id);
-                if (r) {
-                    document.getElementById('overtimeRecordId').value = r.id;
-                    _$('overtimeType').value = r.overtime_type;
-                    _$('overtimeDate').value = r.date;
-                    setTimePickerValue('overtimeStartTime', r.start_time);
-                    setTimePickerValue('overtimeEndTime', r.end_time);
-                    _$('overtimeRemark').value = r.remark || '';
-                    document.getElementById('overtimeModalTitle').textContent = '编辑加班记录';
-                    onOvertimeTypeChange();
-                    _$('overtimeDuration').value = parseFloat(r.duration).toFixed(1) + ' 小时';
-                    document.getElementById('overtimeDurationHint').textContent = '可手动修改';
-                }
-            }
-        }
-
-        function closeOvertimeModal() {
-            document.getElementById('overtimeModal').classList.remove('active');
-        }
-
-        async function saveOvertimeRecord(event) {
-            if (window._submitting) return;
-            window._submitting = true;
-            try {
-                event.preventDefault();
-                const id = document.getElementById('overtimeRecordId').value;
-            const durationText = _$('overtimeDuration').value.trim();
-            const data = {
-                overtime_type: _$('overtimeType').value,
-                date: _$('overtimeDate').value,
-                start_time: getTimePickerValue('overtimeStartTime'),
-                end_time: getTimePickerValue('overtimeEndTime'),
-                remark: _$('overtimeRemark').value.trim()
-            };
-            const parsed = parseFloat(durationText);
-            if (!isNaN(parsed) && parsed > 0) {
-                data.duration = parsed;
-            }
-            if (!data.date) { alert('请选择日期'); return; }
-            if (!data.start_time) { alert('请填写开始时间'); return; }
-            if (!data.end_time) { alert('请填写结束时间'); return; }
-            if (data.end_time <= data.start_time) {
-                alert('结束时间必须晚于开始时间');
-                return;
-            }
-            try {
-                const url = id ? `${API_URL}/overtime/${id}` : `${API_URL}/overtime`;
-                const method = id ? 'PUT' : 'POST';
-                const response = await fetchWithTimeout(url, {
-                    method,
-                    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-                    body: JSON.stringify(data)
-                });
-                const result = await response.json();
-                if (!response.ok) throw new Error(result.error || '保存失败');
-                closeOvertimeModal();
-                loadOvertimeRecords();
-                loadOvertimeCount();
-                alert(id ? '更新成功' : '添加成功');
-            } catch (error) {
-                alert(error.message);
-            }
-            } finally {
-                window._submitting = false;
-            }
-        }
-
-        function editOvertimeRecord(id) {
-            openOvertimeModal(id);
-        }
-
-        async function deleteOvertimeRecord(id) {
-            if (!confirm('确定要删除这条加班记录吗？')) return;
-            try {
-                const response = await fetchWithTimeout(`${API_URL}/overtime/${id}`, {
-                    method: 'DELETE',
-                    headers: getAuthHeaders()
-                });
-                if (!response.ok) throw new Error('删除失败');
-                selectedOvertimeIds.delete(id);
-                updateDeleteSelectedBtn();
-                loadOvertimeRecords();
-                loadOvertimeCount();
-                alert('删除成功');
-            } catch (error) {
-                alert(error.message);
-            }
-        }
-
-        function toggleOvertimeSelect(id) {
-            if (selectedOvertimeIds.has(id)) {
-                selectedOvertimeIds.delete(id);
-            } else {
-                selectedOvertimeIds.add(id);
-            }
-            updateDeleteSelectedBtn();
-            const selectAll = document.getElementById('selectAllOvertime');
-            if (selectAll) {
-                selectAll.checked = selectedOvertimeIds.size === overtimeData.length && overtimeData.length > 0;
-            }
-        }
-
-        function toggleSelectAllOvertime() {
-            const checked = document.getElementById('selectAllOvertime').checked;
-            if (checked) {
-                overtimeData.forEach(r => selectedOvertimeIds.add(r.id));
-            } else {
-                overtimeData.forEach(r => selectedOvertimeIds.delete(r.id));
-            }
-            updateDeleteSelectedBtn();
-            renderOvertimeTable();
-        }
-
-        function updateDeleteSelectedBtn() {
-            const btn = document.getElementById('deleteSelectedOvertimeBtn');
-            const countEl = document.getElementById('selectedOvertimeCount');
-            if (btn && countEl) {
-                if (selectedOvertimeIds.size > 0) {
-                    btn.style.display = 'inline-flex';
-                    countEl.textContent = selectedOvertimeIds.size;
-                } else {
-                    btn.style.display = 'none';
-                }
-            }
-        }
-
-        async function deleteSelectedOvertimeRecords() {
-            if (selectedOvertimeIds.size === 0) return;
-            if (!confirm(`确定要删除选中的 ${selectedOvertimeIds.size} 条加班记录吗？`)) return;
-            try {
-                const ids = Array.from(selectedOvertimeIds);
-                const response = await fetchWithTimeout(`${API_URL}/overtime/batch-delete`, {
-                    method: 'POST',
-                    headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ids })
-                });
-                const result = await response.json();
-                if (!response.ok) throw new Error(result.error || '删除失败');
-                selectedOvertimeIds.clear();
-                updateDeleteSelectedBtn();
-                loadOvertimeRecords();
-                loadOvertimeCount();
-                alert(result.message);
-            } catch (error) {
-                alert(error.message);
-                selectedOvertimeIds.clear();
-                updateDeleteSelectedBtn();
-                loadOvertimeRecords();
-                loadOvertimeCount();
-            }
-        }
-
         async function loadCategories() {
             try {
                 const response = await fetchWithTimeout(`${API_URL}/categories`, {
@@ -6076,6 +5366,7 @@ function openProfileModal() {
         // ── 工作日报：按月统计本月所做事项 ──
         let monthlyStatsYear = new Date().getFullYear();
         let monthlyStatsMonth = new Date().getMonth() + 1;
+        let monthlyStatsMode = 'month';
 
         async function openMonthlyStats() {
             const now = new Date();
@@ -6083,38 +5374,68 @@ function openProfileModal() {
             monthlyStatsMonth = now.getMonth() + 1;
             document.getElementById('monthlyStatsModal').classList.add('active');
             document.body.style.overflow = 'hidden';
-            await loadMonthlyStats();
+            setMonthlyStatsMode('month');
+        }
+
+        function setMonthlyStatsMode(mode) {
+            monthlyStatsMode = mode;
+            const monthBtn = document.getElementById('monthlyStatsModeMonth');
+            const yearBtn = document.getElementById('monthlyStatsModeYear');
+            const prevBtn = document.getElementById('monthlyStatsPrev');
+            const nextBtn = document.getElementById('monthlyStatsNext');
+            const resetBtn = document.getElementById('monthlyStatsReset');
+            const exportBtn = document.getElementById('monthlyStatsExport');
+            const titleEl = document.getElementById('monthlyStatsTitle');
+            if (monthBtn) monthBtn.style.opacity = mode === 'month' ? '1' : '0.55';
+            if (yearBtn) yearBtn.style.opacity = mode === 'year' ? '1' : '0.55';
+            if (prevBtn) prevBtn.innerHTML = mode === 'year' ? '<i class="fa fa-chevron-left"></i> 上年' : '<i class="fa fa-chevron-left"></i> 上月';
+            if (nextBtn) nextBtn.innerHTML = mode === 'year' ? '下年 <i class="fa fa-chevron-right"></i>' : '下月 <i class="fa fa-chevron-right"></i>';
+            if (resetBtn) resetBtn.textContent = mode === 'year' ? '回到今年' : '回到本月';
+            if (exportBtn) exportBtn.innerHTML = mode === 'year' ? '<i class="fa fa-download"></i> 导出年度' : '<i class="fa fa-download"></i> 导出月度';
+            if (titleEl) titleEl.textContent = mode === 'year' ? '工作日报年度统计与导出' : '工作日报月度统计与导出';
+            loadMonthlyStats();
         }
 
         function shiftMonthlyStats(delta) {
-            monthlyStatsMonth += delta;
-            if (monthlyStatsMonth < 1) { monthlyStatsMonth = 12; monthlyStatsYear--; }
-            if (monthlyStatsMonth > 12) { monthlyStatsMonth = 1; monthlyStatsYear++; }
+            if (monthlyStatsMode === 'year') {
+                monthlyStatsYear += delta;
+            } else {
+                monthlyStatsMonth += delta;
+                if (monthlyStatsMonth < 1) { monthlyStatsMonth = 12; monthlyStatsYear--; }
+                if (monthlyStatsMonth > 12) { monthlyStatsMonth = 1; monthlyStatsYear++; }
+            }
             loadMonthlyStats();
         }
 
         function resetMonthlyStats() {
             const now = new Date();
+            monthlyStatsMode = 'month';
             monthlyStatsYear = now.getFullYear();
             monthlyStatsMonth = now.getMonth() + 1;
-            loadMonthlyStats();
+            setMonthlyStatsMode('month');
         }
 
         async function exportMonthlyStats() {
             try {
-                const url = `${API_URL}/articles/monthly-summary/export?year=${monthlyStatsYear}&month=${monthlyStatsMonth}`;
+                const url = monthlyStatsMode === 'year'
+                    ? `${API_URL}/articles/yearly-summary/export?year=${monthlyStatsYear}`
+                    : `${API_URL}/articles/monthly-summary/export?year=${monthlyStatsYear}&month=${monthlyStatsMonth}`;
                 const response = await fetchWithTimeout(url, { headers: getAuthHeaders() }, 30000);
                 if (response.status === 401) {
                     checkAuth();
                     return;
                 }
                 if (!response.ok) {
-                    const msg = response.status === 404 ? '本月暂无数据可导出' : '导出失败';
+                    const msg = response.status === 404
+                        ? (monthlyStatsMode === 'year' ? '本年度暂无数据可导出' : '本月暂无数据可导出')
+                        : '导出失败';
                     throw new Error(msg);
                 }
                 const blob = await response.blob();
                 const contentDisposition = response.headers.get('Content-Disposition');
-                let filename = `月度事项统计_${monthlyStatsYear}${String(monthlyStatsMonth).padStart(2, '0')}.csv`;
+                let filename = monthlyStatsMode === 'year'
+                    ? `年度事项统计_${monthlyStatsYear}.csv`
+                    : `月度事项统计_${monthlyStatsYear}${String(monthlyStatsMonth).padStart(2, '0')}.csv`;
                 if (contentDisposition) {
                     const m = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
                     if (m && m[1]) filename = m[1].replace(/['"]/g, '');
@@ -6135,13 +5456,17 @@ function openProfileModal() {
         }
 
         async function loadMonthlyStats() {
-            document.getElementById('monthlyStatsPeriod').textContent = `${monthlyStatsYear}年${monthlyStatsMonth}月`;
+            document.getElementById('monthlyStatsPeriod').textContent =
+                monthlyStatsMode === 'year' ? `${monthlyStatsYear}年` : `${monthlyStatsYear}年${monthlyStatsMonth}月`;
             const summaryEl = document.getElementById('monthlyStatsSummary');
             const bodyEl = document.getElementById('monthlyStatsBody');
             summaryEl.innerHTML = '';
             bodyEl.innerHTML = '<div class="empty-state-card"><i class="fa fa-spinner fa-spin"></i><p>加载中...</p></div>';
             try {
-                const response = await fetchWithTimeout(`${API_URL}/articles/monthly-summary?year=${monthlyStatsYear}&month=${monthlyStatsMonth}`, {
+                const url = monthlyStatsMode === 'year'
+                    ? `${API_URL}/articles/yearly-summary?year=${monthlyStatsYear}`
+                    : `${API_URL}/articles/monthly-summary?year=${monthlyStatsYear}&month=${monthlyStatsMonth}`;
+                const response = await fetchWithTimeout(url, {
                     headers: getAuthHeaders()
                 });
                 if (!response.ok) throw new Error('加载统计失败');
@@ -6156,15 +5481,30 @@ function openProfileModal() {
         function renderMonthlyStats(data) {
             const summaryEl = document.getElementById('monthlyStatsSummary');
             const bodyEl = document.getElementById('monthlyStatsBody');
-            summaryEl.innerHTML = `
-                <div class="stat-item" style="flex:1;justify-content:center;">事项总数 <span>${data.total_items || 0}</span></div>
-            `;
+            summaryEl.innerHTML = monthlyStatsMode === 'year'
+                ? `
+                    <div class="stat-item" style="flex:1;justify-content:center;">日报天数 <span>${data.days || 0}</span></div>
+                    <div class="stat-item" style="flex:1;justify-content:center;">事项总数 <span>${data.total_items || 0}</span></div>
+                `
+                : `<div class="stat-item" style="flex:1;justify-content:center;">事项总数 <span>${data.total_items || 0}</span></div>`;
             const daily = data.daily || [];
             if (daily.length === 0) {
-                bodyEl.innerHTML = '<div class="empty-state-card"><i class="fa fa-calendar"></i><p>本月暂无工作日报</p></div>';
+                bodyEl.innerHTML = monthlyStatsMode === 'year'
+                    ? '<div class="empty-state-card"><i class="fa fa-calendar"></i><p>本年度暂无工作日报</p></div>'
+                    : '<div class="empty-state-card"><i class="fa fa-calendar"></i><p>本月暂无工作日报</p></div>';
                 return;
             }
-            bodyEl.innerHTML = daily.map(d => {
+            const monthHtml = monthlyStatsMode === 'year'
+                ? `<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:12px;">
+                    ${(data.months || []).map(m => `
+                        <div style="background:rgba(96,165,250,0.07);border:1px solid rgba(148,163,184,0.12);border-radius:8px;padding:8px;text-align:center;">
+                            <div style="color:#94a3b8;font-size:11px;">${m.month}月</div>
+                            <div style="color:#60a5fa;font-size:16px;font-weight:700;">${m.total_items}</div>
+                            <div style="color:#64748b;font-size:10px;">${m.days} 天</div>
+                        </div>`).join('')}
+                </div>`
+                : '';
+            bodyEl.innerHTML = monthHtml + daily.map(d => {
                 const itemCount = (d.items || []).length;
                 const itemsHtml = itemCount
                     ? '<ul style="list-style:none;margin:8px 0 0;padding:0;">' + d.items.map((it, idx) => `
@@ -6196,6 +5536,9 @@ function openProfileModal() {
                 _$('articleTitle').placeholder = '输入' + articleTerm(currentCategory) + '标题';
                 document.getElementById('articleForm').reset();
                 document.getElementById('articleId').value = '';
+                if (currentCategory === '工作日报') {
+                    _$('articleTitle').value = todayLocalISO();
+                }
                 setTimeout(() => {
                     if (easyMDE) easyMDE.toTextArea();
                     // 配置Marked.js

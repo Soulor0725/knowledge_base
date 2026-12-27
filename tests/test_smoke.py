@@ -1,7 +1,7 @@
 """
 P0 Smoke Test — 全模块核心冒烟
 运行：pytest tests/test_smoke.py -q
-覆盖：注册 → 文章/分类/标签/统计/消费/销售/加班 → 鉴权
+覆盖：注册 → 文章/分类/标签/统计/消费/销售 → 鉴权
 
 本文件同时作为新测试架构的示范：
 - 使用 conftest.py 的 auth/client fixtures（无需自行注册）
@@ -96,6 +96,14 @@ class TestExpensesSmoke:
         r = client.get(f'{BASE}/expenses/stats?year=2026', headers=auth)
         assert r.status_code == 200
 
+    def test_list_expenses_by_year_2027(self, auth, client):
+        r = client.get(f'{BASE}/expenses?year=2027', headers=auth)
+        assert r.status_code == 200
+
+    def test_expense_stats_year_2027(self, auth, client):
+        r = client.get(f'{BASE}/expenses/stats?year=2027', headers=auth)
+        assert r.status_code == 200
+
     def test_delete_expense(self, auth, client, temp_expense):
         r = client.delete(f'{BASE}/expenses/{temp_expense}', headers=auth)
         assert r.status_code == 200
@@ -127,36 +135,6 @@ class TestKiwiSalesSmoke:
         assert r.status_code == 200
 
 
-@pytest.mark.p0
-@pytest.mark.smoke
-class TestOvertimeSmoke:
-    """加班记录模块冒烟"""
-
-    def test_create_weekday(self, auth, client):
-        r = client.post(f'{BASE}/overtime', headers=auth, json={
-            'overtime_type': 'weekday', 'date': '2026-07-08',
-            'start_time': '19:00', 'end_time': '21:00', 'remark': 'smoke'
-        })
-        assert r.status_code == 201
-
-    def test_create_weekend(self, auth, client):
-        r = client.post(f'{BASE}/overtime', headers=auth, json={
-            'overtime_type': 'weekend', 'date': '2026-07-12',
-            'start_time': '09:00', 'end_time': '17:00', 'remark': 'smoke'
-        })
-        assert r.status_code == 201
-
-    def test_list_overtime(self, auth, client):
-        r = client.get(f'{BASE}/overtime', headers=auth)
-        assert r.status_code == 200
-
-    def test_overtime_stats(self, auth, client):
-        r = client.get(f'{BASE}/overtime/stats', headers=auth)
-        assert r.status_code == 200
-
-    def test_delete_overtime(self, auth, client, temp_overtime):
-        r = client.delete(f'{BASE}/overtime/{temp_overtime}', headers=auth)
-        assert r.status_code == 200
 
 
 @pytest.mark.p0
@@ -219,6 +197,42 @@ class TestMonthlySummarySmoke:
         r = client.get(f'{BASE}/articles/monthly-summary/export?year=2026&month=1', headers=admin_auth)
         assert r.status_code == 404
 
+    def test_yearly_summary(self, admin_auth, client):
+        r = client.post(f'{BASE}/articles', headers=admin_auth, json={
+            'title': '2026-12-31 工作日报',
+            'content': '1 需求评审\n2 写代码',
+            'category': '工作日报'
+        })
+        assert r.status_code == 201, r.text
+        aid = r.json()['id']
+        try:
+            r = client.get(f'{BASE}/articles/yearly-summary?year=2026', headers=admin_auth)
+            assert r.status_code == 200, r.text
+            data = r.json()
+            assert data['year'] == 2026
+            assert len(data['months']) == 12
+            assert data['total_items'] >= 2
+        finally:
+            client.delete(f'{BASE}/articles/{aid}', headers=admin_auth)
+
+    def test_yearly_summary_export(self, admin_auth, client):
+        r = client.post(f'{BASE}/articles', headers=admin_auth, json={
+            'title': '2026-12-31 工作日报',
+            'content': '1 需求评审\n2 写代码',
+            'category': '工作日报'
+        })
+        assert r.status_code == 201, r.text
+        aid = r.json()['id']
+        try:
+            r = client.get(f'{BASE}/articles/yearly-summary/export?year=2026', headers=admin_auth)
+            assert r.status_code == 200, r.text
+            assert 'text/csv' in r.headers['Content-Type']
+            text = r.content.decode('gbk')
+            assert '序号,日期,分组,事项' in text
+            assert '需求评审' in text
+        finally:
+            client.delete(f'{BASE}/articles/{aid}', headers=admin_auth)
+
 
 @pytest.mark.p0
 @pytest.mark.smoke
@@ -239,13 +253,6 @@ class TestSecurityHardening:
         })
         assert r.status_code == 400, r.text
 
-    def test_overtime_reject_inf_duration(self, auth, client):
-        r = client.post(f'{BASE}/overtime', headers=auth, json={
-            'overtime_type': 'weekday', 'date': '2026-07-08',
-            'start_time': '19:00', 'end_time': '21:00',
-            'duration': '1e999'
-        })
-        assert r.status_code == 400, r.text
 
     def test_category_same_name_cross_user(self, auth, admin_auth, client):
         # 不同用户可创建同名分类（复合唯一，而非全局唯一）

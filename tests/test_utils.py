@@ -2,10 +2,10 @@
 核心工具函数单元测试
 运行: pytest tests/test_utils.py -v
 覆盖: clamp_pagination, validate_date, _month_to_range, _year_to_range,
-      calculate_overtime_duration, sanitize_csv_field
+      sanitize_csv_field
 """
 import pytest
-from app import clamp_pagination, validate_date, _month_to_range, _year_to_range, calculate_overtime_duration, sanitize_csv_field, EXPENSE_CATEGORIES
+from app import clamp_pagination, validate_date, _month_to_range, _year_to_range, sanitize_csv_field, EXPENSE_CATEGORIES
 from app import app as flask_app
 
 
@@ -54,23 +54,6 @@ class TestYearToRange:
     ])
     def test(self, y, expected):
         assert _year_to_range(y) == expected
-
-
-class TestOvertimeDuration:
-    def test_weekday(self):
-        assert calculate_overtime_duration('weekday', '19:00', '21:00') == 2.0
-
-    def test_weekday_override(self):
-        assert calculate_overtime_duration('weekday', '20:00', '22:00') == 3.0
-
-    def test_weekend_lunch(self):
-        assert calculate_overtime_duration('weekend', '09:00', '17:00') == 6.0
-
-    def test_weekend_no_lunch(self):
-        assert calculate_overtime_duration('weekend', '14:00', '17:00') == 3.0
-
-    def test_weekend_partial_lunch(self):
-        assert calculate_overtime_duration('weekend', '13:00', '15:00') == 1.0
 
 
 class TestSanitizeCsv:

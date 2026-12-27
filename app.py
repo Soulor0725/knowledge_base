@@ -177,11 +177,10 @@ def create_app():
         return Response(generate_latest(), mimetype=CONTENT_TYPE_LATEST)
 
     # 注册蓝图
-    from routes import auth_bp, articles_bp, kiwi_sales_bp, overtime_bp, expenses_bp
+    from routes import auth_bp, articles_bp, kiwi_sales_bp, expenses_bp
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
     app.register_blueprint(articles_bp, url_prefix='/api')
     app.register_blueprint(kiwi_sales_bp, url_prefix='/api')
-    app.register_blueprint(overtime_bp, url_prefix='/api')
     app.register_blueprint(expenses_bp, url_prefix='/api')
 
     return app

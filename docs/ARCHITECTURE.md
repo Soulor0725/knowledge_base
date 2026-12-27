@@ -1,6 +1,6 @@
 # 智慧管理中心（Echo）- 项目架构说明
 
-> 对应版本：**v2.6.12**（2026-12-20）
+> 对应版本：**v2.6.14**（2026-12-28）
 >
 > 本文档描述当前代码的真实分层、模块边界、数据流、安全约束与测试体系，作为开发与部署的架构参考。
 
@@ -78,7 +78,7 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 |------|------|------|----------|
 | 认证 | `routes/auth.py` | `/api/auth` | `POST /register`、`POST /login`、`GET/PUT /me`、`POST /change-password` |
 | 知识库 | `routes/articles.py` | `/api` | `/articles` CRUD、`/articles/batch-delete`、`/articles/navigate`、`/articles/:id/favorite`、`/categories`、`/tags`、`/stats`、`/upload`、`/articles/monthly-summary`、`/articles/monthly-summary/export` |
-| 猕猴桃销售 | `routes/kiwi_sales.py` | `/api` | `/kiwi-sales` CRUD、`/kiwi-sales/batch-delete`、`/kiwi-sales-report`、`/kiwi-order-source`、`/kiwi-sales/export`（GET/POST） |
+| 猕猴桃销售 | `routes/kiwi_sales.py` | `/api` | `/kiwi-sales` CRUD、`/kiwi-sales/batch-delete`、`/kiwi-sales-report`、`/kiwi-order-source`、`/kiwi-sales/export`（GET/POST）、`/kiwi-sales/import-template`（GET）、`/kiwi-sales/import`（POST） |
 | 加班记录 | `routes/overtime.py` | `/api` | `/overtime` CRUD、`/overtime/batch-delete`、`/overtime/stats`、`/overtime/stats/monthly` |
 | 消费记录 | `routes/expenses.py` | `/api` | `/expenses` CRUD、`/expenses/batch-delete`、`/expenses/stats`、`/expenses/today`、`/expenses/stats/monthly`、`/expenses/stats/monthly-by-category`、`/expenses/stats/daily`、`/expenses/stats/category-trend`、`/expenses/export`（GET/POST）、`/expenses/import`（POST） |
 
@@ -96,6 +96,14 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
   - 无效行跳过并汇总行号与原因（最多 5 条）；全部无效返回 400；
   - 合法记录使用 `executemany` 追加写入当前用户，`safe_commit` 统一提交，不覆盖已有数据。
 - 资源限制：单文件最大 10MB、单次最多 10000 行；全局请求体上限 16MB。
+
+### 2.2 猕猴桃销售订单导入（v2.6.13）
+
+- `GET /api/kiwi-sales/import-template` 返回 GBK 编码 CSV 模板，表头与订单导出一致，可由 Excel 直接打开。
+- `POST /api/kiwi-sales/import` 接受 `multipart/form-data` 的 `file` 字段，兼容 GBK/GB18030、UTF-8 与 UTF-8 BOM。
+- 必需表头：客户名、电话、地址、接单日期；每条记录还需提供有效支付金额。导出序号忽略，规格映射至 `remark`；订单校验沿用创建接口。
+- 逐行验证，合法订单通过参数化 `executemany` 追加到 `g.user_id`；无效行跳过并返回原因，未覆盖或去重已有订单。
+- 单文件最大 10MB、每次最多 10000 行。
 
 ## 三、核心流程
 
@@ -149,7 +157,7 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 | 输入校验 | SQLite 参数化占位符 `?`；日期格式与真实日期校验；金额/数量/时长校验有限数且范围合法；分类白名单 |
 | 输出与 XSS | 前端统一 `escapeHtml`；文章正文先整体 HTML 转义再应用 Markdown 变换；头像仅允许 http/https 与 png/jpeg/gif/webp base64 |
 | 上传 | 扩展名白名单 png/jpg/jpeg/gif/webp，结合 MIME 与文件魔数校验（WebP 要求 `RIFF....WEBP`） |
-| CSV | 导出字段防公式注入；导入限制 10MB/10000 行并做全量校验，不执行任何单元格内容 |
+| CSV | 导出字段防公式注入；消费记录与销售订单导入均限制 10MB/10000 行并逐行校验，不执行单元格内容 |
 | 传输与响应 | CORS 仅允许 localhost/127.0.0.1 的 5001 与 5173；统一响应头 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`；生产建议前置 HTTPS |
 | 启动与错误 | 端口已占用时提示 Echo 已在运行并退出；统一 JSON 错误处理不泄露堆栈；启动异常落盘 `temp/startup_error.log` |
 
@@ -157,7 +165,7 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 
 ### 6.1 监控指标
 
-- `GET /metrics` 暴露：`http_requests_total{method,endpoint,status}`、`http_request_duration_seconds`、`db_query_duration_seconds`、`active_requests`、`app_info{version,environment}`（当前版本 `2.6.12`）。
+- `GET /metrics` 暴露：`http_requests_total{method,endpoint,status}`、`http_request_duration_seconds`、`db_query_duration_seconds`、`active_requests`、`app_info{version,environment}`（当前版本 `2.6.14`）。
 - 版本号单一来源：`config.APP_VERSION` 同时供 `/api/health` 的 `version` 字段、Prometheus `app_info` 与前端页头「Echo」旁的版本徽标使用；新增版本只需修改该常量并同步文档。
 - 慢请求（>1s）记录 warning 日志；响应头 `X-Response-Time` 返回耗时。
 - SkyWalking：`SKYWALKING_ENABLED=0/1` 强制关闭/开启；未设置时先探测 `SKYWALKING_BACKEND`（默认 `127.0.0.1:11800`）是否可达，不可达则静默跳过。

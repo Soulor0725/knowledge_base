@@ -1,6 +1,6 @@
 # 系统架构
 
-> 对应版本：v2.6.12（2026-12-20），详细说明见 [[ARCHITECTURE]]。
+> 对应版本：v2.6.14（2026-12-28），详细说明见 [[ARCHITECTURE]]。
 
 ## 整体架构
 
@@ -147,7 +147,7 @@ knowledge_base/
 - XSS 防护 (escapeHtml，文章正文先转义再渲染 Markdown)
 - 文件上传 magic bytes 校验（WebP 要求 RIFF....WEBP）
 - 数值字段有限性校验（拒绝 Infinity/NaN）
-- CSV 公式注入清洗；消费记录导入限制 10MB/10000 行并逐行校验
+- CSV 公式注入清洗；消费记录与销售订单导入均限制 10MB/10000 行并逐行校验
 - CORS 白名单
 - 安全响应头 (nosniff, DENY)
 
@@ -158,6 +158,13 @@ knowledge_base/
 - 表头需含 分类/金额/日期（备注可选），忽略原 ID，兼容斜杠日期与千分位金额
 - 非法行跳过并在 `details` 返回行号与原因；全部无效返回 400
 - 单文件 10MB、单次 10000 行，整批 `executemany` 后 `safe_commit` 提交
+
+## 猕猴桃销售订单 CSV 导入（v2.6.13）
+
+- `GET /api/kiwi-sales/import-template` 提供 GBK 模板，字段与订单导出一致，可直接用 Excel 打开
+- `POST /api/kiwi-sales/import` 支持 GBK/GB18030、UTF-8 与 UTF-8 BOM 的订单 CSV
+- 必须提供客户名、电话、地址、接单日期及有效支付金额；订单按当前用户追加，无效行跳过并返回行号与原因
+- 限制单文件 10MB、每次最多 10000 行；导出序号忽略，规格列对应 `remark`
 
 ## 相关文档
 - [[decisions/001-use-flask]] - 选择 Flask

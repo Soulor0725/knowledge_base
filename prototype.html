@@ -751,51 +751,6 @@
         </div>
     </div>
 
-    <!-- 加班记录新增/编辑模态框 -->
-    <div class="modal" id="overtimeModal">
-        <div class="modal-content" style="max-width: 500px;">
-            <div class="modal-header">
-                <h3 id="overtimeModalTitle">新增加班记录</h3>
-                <button class="modal-close" onclick="closeModal('overtimeModal')">&times;</button>
-            </div>
-            <form id="overtimeForm">
-                <div class="form-group">
-                    <label>加班类型 *</label>
-                    <select id="overtimeType" required>
-                        <option value="weekday">工作日加班（19:00后）</option>
-                        <option value="weekend">周末加班</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>日期 *</label>
-                    <input type="date" id="overtimeDate" required>
-                </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
-                    <div class="form-group">
-                        <label>开始时间 *</label>
-                        <input type="time" id="overtimeStartTime" required>
-                    </div>
-                    <div class="form-group">
-                        <label>结束时间 *</label>
-                        <input type="time" id="overtimeEndTime" required>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label>备注</label>
-                    <input type="text" id="overtimeRemark" placeholder="可选备注">
-                </div>
-                <div style="background: #f5f7fa; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
-                    <span style="color: #666;">预计加班时长：</span>
-                    <span id="overtimeDuration" style="font-weight: bold; color: #667eea;">0 小时</span>
-                </div>
-                <div style="display: flex; justify-content: flex-end; gap: 12px;">
-                    <button type="button" class="btn" onclick="closeModal('overtimeModal')">取消</button>
-                    <button type="submit" class="btn btn-add">保存</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <!-- 主应用 -->
     <div class="app-container" id="appContainer">
         <!-- 侧边栏 -->
@@ -827,10 +782,6 @@
                 <div class="menu-item" data-page="kiwi">
                     <span>🥝</span>
                     <span>猕猴桃销售</span>
-                </div>
-                <div class="menu-item" data-page="overtime">
-                    <span>⏰</span>
-                    <span>加班管理</span>
                 </div>
             </div>
         </div>
@@ -985,68 +936,6 @@
                 </div>
             </div>
 
-            <!-- 加班管理页 -->
-            <div class="page" id="overtimePage">
-                <div class="stats-row">
-                    <div class="stat-box">
-                        <div class="label">本月工作日加班</div>
-                        <div class="number">18.5<span class="unit">小时</span></div>
-                    </div>
-                    <div class="stat-box">
-                        <div class="label">本月周末加班</div>
-                        <div class="number">12<span class="unit">小时</span></div>
-                    </div>
-                    <div class="stat-box">
-                        <div class="label">本月加班总计</div>
-                        <div class="number">30.5<span class="unit">小时</span></div>
-                    </div>
-                </div>
-
-                <div class="content-card">
-                    <div class="card-header">
-                        <h2 class="card-title">加班记录</h2>
-                        <div>
-                            <button class="btn" onclick="batchDeleteOvertime()">批量删除</button>
-                            <button class="btn btn-add" onclick="showAddOvertimeModal()">+ 新增记录</button>
-                        </div>
-                    </div>
-
-                    <div class="filter-bar">
-                        <input type="month" id="overtimeMonth">
-                        <select id="overtimeFilterType">
-                            <option value="">全部类型</option>
-                            <option value="weekday">工作日加班</option>
-                            <option value="weekend">周末加班</option>
-                        </select>
-                        <button class="btn btn-add" onclick="searchOvertime()">搜索</button>
-                    </div>
-
-                    <div class="table-container">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th><input type="checkbox" id="overtimeCheckAll"></th>
-                                    <th>日期</th>
-                                    <th>类型</th>
-                                    <th>开始时间</th>
-                                    <th>结束时间</th>
-                                    <th>时长</th>
-                                    <th>备注</th>
-                                    <th>操作</th>
-                                </tr>
-                            </thead>
-                            <tbody id="overtimeTableBody">
-                                <!-- 动态加载 -->
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <div class="pagination" id="overtimePagination">
-                        <!-- 动态加载 -->
-                    </div>
-                </div>
-            </div>
-
             <!-- 编辑器页 -->
             <div class="page" id="editorPage">
                 <div class="content-card" style="height: calc(100vh - 140px);">
@@ -1125,15 +1014,6 @@
             { id: 5, customer_name: '钱七', phone: '13500135005', address: '杭州市西湖区xxx路', order_date: '2024-01-11', status: '未发货', tracking_number: '', remark: '10斤装', quantity: 2, payment_amount: 198.00 },
         ];
 
-        // 加班记录模拟数据
-        const mockOvertimeRecords = [
-            { id: 1, overtime_type: 'weekday', date: '2024-01-15', start_time: '19:00', end_time: '22:00', duration: 3.0, remark: '项目赶工' },
-            { id: 2, overtime_type: 'weekend', date: '2024-01-13', start_time: '09:00', end_time: '18:00', duration: 7.0, remark: '系统上线' },
-            { id: 3, overtime_type: 'weekday', date: '2024-01-12', start_time: '19:00', end_time: '21:30', duration: 2.5, remark: '代码评审' },
-            { id: 4, overtime_type: 'weekday', date: '2024-01-11', start_time: '19:00', end_time: '23:00', duration: 4.0, remark: '紧急修复' },
-            { id: 5, overtime_type: 'weekend', date: '2024-01-06', start_time: '10:00', end_time: '17:00', duration: 6.0, remark: '需求讨论' },
-        ];
-
         // 页面切换
         function switchPage(page) {
             document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -1151,9 +1031,7 @@
                 renderArticles('favoriteList', mockArticles.filter(a => a.is_favorite));
             } else if (page === 'kiwi') {
                 renderKiwiTable(mockKiwiSales);
-            } else if (page === 'overtime') {
-                renderOvertimeTable(mockOvertimeRecords);
-            }
+
         }
 
         // 渲染文章列表
@@ -1369,152 +1247,6 @@
             renderKiwiTable(mockKiwiSales);
         });
 
-        // ========== 加班管理模块 ==========
-
-        // 渲染加班记录表格
-        function renderOvertimeTable(data) {
-            const tbody = document.getElementById('overtimeTableBody');
-            tbody.innerHTML = data.map(item => `
-                <tr>
-                    <td><input type="checkbox" class="overtime-check" value="${item.id}"></td>
-                    <td>${item.date}</td>
-                    <td><span class="tag" style="background: ${item.overtime_type === 'weekday' ? '#e6f7ff' : '#fff7e6'}; color: ${item.overtime_type === 'weekday' ? '#1890ff' : '#faad14'}">${item.overtime_type === 'weekday' ? '工作日' : '周末'}</span></td>
-                    <td>${item.start_time}</td>
-                    <td>${item.end_time}</td>
-                    <td><strong>${item.duration}</strong> 小时</td>
-                    <td>${item.remark || '-'}</td>
-                    <td>
-                        <button class="action-btn btn-edit" onclick="editOvertime(${item.id})">编辑</button>
-                        <button class="action-btn btn-delete" onclick="deleteOvertime(${item.id})">删除</button>
-                    </td>
-                </tr>
-            `).join('');
-        }
-
-        // 显示新增加班记录模态框
-        function showAddOvertimeModal() {
-            document.getElementById('overtimeModalTitle').textContent = '新增加班记录';
-            document.getElementById('overtimeForm').reset();
-            document.getElementById('overtimeDate').value = new Date().toISOString().split('T')[0];
-            document.getElementById('overtimeDuration').textContent = '0 小时';
-            document.getElementById('overtimeModal').classList.add('active');
-        }
-
-        // 编辑加班记录
-        function editOvertime(id) {
-            const item = mockOvertimeRecords.find(r => r.id === id);
-            if (item) {
-                document.getElementById('overtimeModalTitle').textContent = '编辑加班记录';
-                document.getElementById('overtimeType').value = item.overtime_type;
-                document.getElementById('overtimeDate').value = item.date;
-                document.getElementById('overtimeStartTime').value = item.start_time;
-                document.getElementById('overtimeEndTime').value = item.end_time;
-                document.getElementById('overtimeRemark').value = item.remark || '';
-                calculateOvertimeDuration();
-                document.getElementById('overtimeModal').classList.add('active');
-            }
-        }
-
-        // 删除加班记录
-        function deleteOvertime(id) {
-            if (confirm('确定要删除这条记录吗？')) {
-                const index = mockOvertimeRecords.findIndex(r => r.id === id);
-                if (index > -1) {
-                    mockOvertimeRecords.splice(index, 1);
-                    renderOvertimeTable(mockOvertimeRecords);
-                    showToast('删除成功');
-                }
-            }
-        }
-
-        // 批量删除加班记录
-        function batchDeleteOvertime() {
-            const checkboxes = document.querySelectorAll('.overtime-check:checked');
-            if (checkboxes.length === 0) {
-                showToast('请先选择要删除的记录');
-                return;
-            }
-            if (confirm(`确定要删除选中的 ${checkboxes.length} 条记录吗？`)) {
-                const ids = Array.from(checkboxes).map(cb => parseInt(cb.value));
-                ids.forEach(id => {
-                    const index = mockOvertimeRecords.findIndex(r => r.id === id);
-                    if (index > -1) {
-                        mockOvertimeRecords.splice(index, 1);
-                    }
-                });
-                renderOvertimeTable(mockOvertimeRecords);
-                showToast('删除成功');
-            }
-        }
-
-        // 搜索加班记录
-        function searchOvertime() {
-            const month = document.getElementById('overtimeMonth').value;
-            const type = document.getElementById('overtimeFilterType').value;
-
-            let filtered = mockOvertimeRecords.filter(item => {
-                const matchMonth = !month || item.date.startsWith(month);
-                const matchType = !type || item.overtime_type === type;
-                return matchMonth && matchType;
-            });
-            renderOvertimeTable(filtered);
-        }
-
-        // 计算加班时长
-        function calculateOvertimeDuration() {
-            const type = document.getElementById('overtimeType').value;
-            const startTime = document.getElementById('overtimeStartTime').value;
-            const endTime = document.getElementById('overtimeEndTime').value;
-
-            if (!startTime || !endTime) {
-                document.getElementById('overtimeDuration').textContent = '0 小时';
-                return;
-            }
-
-            let start = new Date(`2000-01-01T${startTime}`);
-            let end = new Date(`2000-01-01T${endTime}`);
-
-            if (end <= start) {
-                document.getElementById('overtimeDuration').textContent = '结束时间必须晚于开始时间';
-                return;
-            }
-
-            let diffMinutes = (end - start) / 1000 / 60;
-
-            // 周末加班扣除午餐时间
-            if (type === 'weekend') {
-                const lunchStart = new Date('2000-01-01T12:00');
-                const lunchEnd = new Date('2000-01-01T14:00');
-                if (start < lunchEnd && end > lunchStart) {
-                    const overlapStart = Math.max(start.getTime(), lunchStart.getTime());
-                    const overlapEnd = Math.min(end.getTime(), lunchEnd.getTime());
-                    const lunchMinutes = (overlapEnd - overlapStart) / 1000 / 60;
-                    diffMinutes -= lunchMinutes;
-                }
-            }
-
-            const hours = (diffMinutes / 60).toFixed(1);
-            document.getElementById('overtimeDuration').textContent = `${hours} 小时`;
-        }
-
-        // 监听加班时间变化
-        document.getElementById('overtimeType').addEventListener('change', calculateOvertimeDuration);
-        document.getElementById('overtimeStartTime').addEventListener('change', calculateOvertimeDuration);
-        document.getElementById('overtimeEndTime').addEventListener('change', calculateOvertimeDuration);
-
-        // 加班表单提交
-        document.getElementById('overtimeForm').addEventListener('submit', function(e) {
-            e.preventDefault();
-            closeModal('overtimeModal');
-            showToast('保存成功');
-            renderOvertimeTable(mockOvertimeRecords);
-        });
-
-        // 全选/取消全选
-        document.getElementById('overtimeCheckAll').addEventListener('change', function() {
-            const checkboxes = document.querySelectorAll('.overtime-check');
-            checkboxes.forEach(cb => cb.checked = this.checked);
-        });
     </script>
 </body>
 </html>

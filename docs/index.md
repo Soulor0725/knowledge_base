@@ -18,7 +18,6 @@
 - [[modules/auth]] - 认证模块
 - [[modules/articles]] - 文章模块
 - [[modules/kiwi-sales]] - 猕猴桃销售（含订单来源）
-- [[modules/overtime]] - 加班记录
 - [[modules/expenses]] - 记账模块
 
 ### 决策记录
@@ -41,7 +40,7 @@
 | 属性 | 值 |
 |------|-----|
 | 项目名称 | 智慧管理中心 (Echo) |
-| 版本 | v2.6.12 |
+| 版本 | v2.6.14 |
 | 技术栈 | Flask + Vanilla JS + SQLite |
 | 主要文件 | `app.py`, `static/index.html` |
 

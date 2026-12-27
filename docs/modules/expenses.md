@@ -21,6 +21,8 @@
 | GET/POST | `/api/expenses/export` | 导出 CSV |
 | POST | `/api/expenses/import` | 导入 CSV（v2.6.12） |
 
+列表查询支持 `year=YYYY`，按完整自然年筛选；未指定年份时保持原有筛选行为。
+
 ## 请求/响应示例
 
 ### 添加记录
@@ -132,6 +134,7 @@ GET /api/expenses/stats/monthly?year=2026
 | page | int | 页码 |
 | page_size | int | 每页数量 |
 | date | string | 日期筛选 YYYY-MM-DD |
+| year | string | 年份筛选 YYYY |
 | category | string | 分类筛选 |
 
 ### GET /api/expenses/stats
@@ -158,6 +161,7 @@ GET /api/expenses/stats/monthly?year=2026
 | 参数 | 类型 | 说明 |
 |------|------|------|
 | date | string | 日期筛选 |
+| year | string | 年份筛选 |
 | category | string | 分类筛选 |
 
 ## 数据模型

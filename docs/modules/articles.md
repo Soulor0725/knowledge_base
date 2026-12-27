@@ -29,6 +29,10 @@
 |------|------|------|
 | GET | `/api/stats` | 文章统计 |
 | GET | `/api/tags` | 标签列表 |
+| GET | `/api/articles/monthly-summary` | 工作日报按月事项统计 |
+| GET | `/api/articles/monthly-summary/export` | 工作日报按月事项 GBK CSV 导出 |
+| GET | `/api/articles/yearly-summary` | 工作日报按年事项统计 |
+| GET | `/api/articles/yearly-summary/export` | 工作日报按年事项 GBK CSV 导出 |
 
 ### 上传
 | 方法 | 路径 | 说明 |
@@ -131,6 +135,11 @@ POST /api/articles/batch-delete
 - 最大 16MB
 - 校验 magic bytes（防止伪造扩展名）
 - 文件名：`时间戳_原文件名`
+
+### 工作日报
+- 新建「工作日报」时，标题默认填充当前系统本地日期（`YYYY-MM-DD`）
+- 月度统计按标题中的日期归档，也兼容使用创建时间作为回退日期
+- 年度统计返回 12 个月的日报天数和事项总数，并可导出年度 GBK CSV
 
 ### 缓存
 - 统计数据缓存 5 分钟

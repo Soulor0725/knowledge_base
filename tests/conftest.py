@@ -99,23 +99,6 @@ def temp_expense(auth, client):
 
 
 @pytest.fixture
-def temp_overtime(auth, client):
-    """
-    创建一条临时加班记录（工作日），测试结束后自动清理。
-    """
-    r = client.post(f'{BASE_URL}/overtime', headers=auth, json={
-        'overtime_type': 'weekday',
-        'date': '2026-07-08',
-        'start_time': '19:00',
-        'end_time': '21:00',
-        'remark': 'test'
-    })
-    oid = r.json()['id']
-    yield oid
-    client.delete(f'{BASE_URL}/overtime/{oid}', headers=auth)
-
-
-@pytest.fixture
 def temp_kiwi(auth, client):
     """
     创建一条临时猕猴桃订单，测试结束后自动清理。

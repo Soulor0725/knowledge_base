@@ -86,21 +86,6 @@ check('Kiwi report', r.status_code == 200)
 r = requests.delete(BASE + f'/kiwi-sales/{kid}', headers=auth_h(), timeout=10)
 check('Delete kiwi', r.status_code == 200)
 
-# Overtime
-r = requests.post(BASE + '/overtime', headers=auth_h(), json={
-    'overtime_type': 'weekday', 'date': '2026-07-07', 'start_time': '19:00', 'end_time': '21:00', 'remark': 't'}, timeout=10)
-check('Create OT weekday', r.status_code == 201)
-oid = r.json()['id']
-r = requests.post(BASE + '/overtime', headers=auth_h(), json={
-    'overtime_type': 'weekend', 'date': '2026-07-11', 'start_time': '09:00', 'end_time': '17:00', 'remark': 't'}, timeout=10)
-check('Create OT weekend', r.status_code == 201)
-r = requests.get(BASE + '/overtime', headers=auth_h(), timeout=10)
-check('List OT', r.status_code == 200)
-r = requests.get(BASE + '/overtime/stats', headers=auth_h(), timeout=10)
-check('OT stats', r.status_code == 200)
-r = requests.delete(BASE + f'/overtime/{oid}', headers=auth_h(), timeout=10)
-check('Delete OT', r.status_code == 200)
-
 # Auth edge cases
 r = requests.get(BASE + '/articles', timeout=10)
 check('No token 401', r.status_code == 401)
