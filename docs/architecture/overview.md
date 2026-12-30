@@ -1,6 +1,6 @@
 # 系统架构
 
-> 对应版本：v2.6.15（2026-12-30），详细说明见 [[ARCHITECTURE]]。
+> 对应版本：v2.6.16（2026-12-30），详细说明见 [[ARCHITECTURE]]。
 
 ## 整体架构
 
@@ -137,7 +137,8 @@ knowledge_base/
 - **编辑器**: EasyMDE (Markdown)
 - **高亮**: highlight.js
 - **图标**: Font Awesome
-- **首页概览**: 今日工作日报与消费摘要，以及 Open-Meteo 雁塔区天气卡片
+- **首页概览**: 快捷写日报、今日/本月消费摘要，以及 Open-Meteo 雁塔区天气卡片
+- **个人主页链接**: 页头提供博客园、GitHub 与语雀外链入口
 
 ## 安全特性
 
@@ -167,7 +168,7 @@ knowledge_base/
 - 必须提供客户名、电话、地址、接单日期及有效支付金额；订单按当前用户追加，无效行跳过并返回行号与原因
 - 限制单文件 10MB、每次最多 10000 行；导出序号忽略，规格列对应 `remark`
 
-## 测试与持续集成（v2.6.15）
+## 测试与持续集成（v2.6.16）
 
 - pytest 使用临时 SQLite 数据库和 Flask test client，默认不要求运行本地服务
 - `.github/workflows/python-tests.yml` 在 push 和 pull request 时运行全量 pytest

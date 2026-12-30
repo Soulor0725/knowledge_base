@@ -40,7 +40,7 @@
 | 属性 | 值 |
 |------|-----|
 | 项目名称 | 智慧管理中心 (Echo) |
-| 版本 | v2.6.15 |
+| 版本 | v2.6.16 |
 | 技术栈 | Flask + Vanilla JS + SQLite |
 | 主要文件 | `app.py`, `static/index.html` |
 
