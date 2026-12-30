@@ -67,6 +67,8 @@ class TestArticlesSmoke:
     def test_list_categories(self, auth, client):
         r = client.get(f'{BASE}/categories', headers=auth)
         assert r.status_code == 200 and isinstance(r.json(), list)
+        names = [category['name'] for category in r.json()]
+        assert names.count('技术') == 1
 
     def test_list_tags(self, auth, client):
         r = client.get(f'{BASE}/tags', headers=auth)
@@ -103,6 +105,44 @@ class TestExpensesSmoke:
     def test_expense_stats_year_2027(self, auth, client):
         r = client.get(f'{BASE}/expenses/stats?year=2027', headers=auth)
         assert r.status_code == 200
+
+    def test_expense_today_summary(self, auth, client):
+        date = '2026-12-30'
+        for amount in (12.34, 5.0):
+            created = client.post(f'{BASE}/expenses', headers=auth, json={
+                'category': '交通', 'amount': amount, 'date': date
+            })
+            assert created.status_code == 201, created.text
+
+        response = client.get(f'{BASE}/expenses/today?date={date}', headers=auth)
+        assert response.status_code == 200
+        assert response.json()['date'] == date
+        assert response.json()['count'] == 2
+        assert response.json()['total'] == 17.34
+
+    def test_expense_stats_across_year_boundary(self, auth, client):
+        records = [
+            ('2026-11-30', 100.0),
+            ('2026-12-20', 13.25),
+            ('2027-01-03', 26.75),
+        ]
+        for date, amount in records:
+            response = client.post(f'{BASE}/expenses', headers=auth, json={
+                'category': '交通', 'amount': amount, 'date': date
+            })
+            assert response.status_code == 201, response.text
+
+        params = {
+            'start_year': '2026', 'start_month': '12',
+            'end_year': '2027', 'end_month': '1',
+        }
+        summary = client.get(f'{BASE}/expenses/stats', headers=auth, params=params)
+        monthly = client.get(f'{BASE}/expenses/stats/monthly', headers=auth, params=params)
+        assert summary.status_code == 200
+        assert summary.json()['total_count'] == 2
+        assert summary.json()['grand_total'] == 40.0
+        assert monthly.status_code == 200
+        assert [item['period'] for item in monthly.json()['months']] == ['2026-12', '2027-01']
 
     def test_delete_expense(self, auth, client, temp_expense):
         r = client.delete(f'{BASE}/expenses/{temp_expense}', headers=auth)

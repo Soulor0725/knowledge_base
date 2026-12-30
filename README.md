@@ -5,9 +5,9 @@
 
 ## 当前版本
 
-**v2.6.14**
+**v2.6.15**
 
-> 工作日报支持月度/年度事项统计与 GBK CSV 导出；消费记录和消费统计支持跨年年份筛选，且消费导出可按年份筛选。
+> 首页提供今日概览与雁塔区天气；日报图片直接显示，消费统计支持跨年月份区间；版本历史见 [VERSION.md](VERSION.md)。
 
 ## ✨ 功能特性
 
@@ -15,6 +15,7 @@
 - **Markdown 编辑器**：支持 Markdown 语法，包含预览功能
 - **代码高亮**：支持多种编程语言的代码块高亮显示
 - **图片上传**：支持在文章中插入图片
+- **日报图片直显**：工作日报详情中的 Markdown 图片直接显示，点击可查看大图
 - **用户认证**：支持用户注册、登录和个人资料管理
 - **分类管理**：支持文章分类，可创建和删除分类
 - **文章管理**：支持创建、编辑、删除文章
@@ -25,6 +26,8 @@
 - **响应式设计**：适配不同屏幕尺寸
 - **工作日报适配**：在「工作日报」分类下，界面文案自动切换为「日报」（v2.2.0）
 - **事项统计**：按月或按年汇总工作日报中的事项；新建日报标题默认填充当前系统日期，支持月度/年度导出 CSV（v2.6.14）
+- **首页今日概览**：显示今日工作日报状态和消费金额/笔数，提供快捷入口
+- **首页天气**：使用 Open-Meteo 展示西安市雁塔区当日天气、气温及降水概率
 
 ### 🍋 猕猴桃销售模块
 - **订单管理**：支持创建、编辑、删除销售订单
@@ -61,6 +64,7 @@
 - **分类管理**：内置 17 个消费分类白名单（餐饮、饮品、水果、菜肉米面油、香烟、交通、电费、燃气费、水费、话费、网费、暖气费、物业费、日用品、零食、快递、其他）
 - **日消费视图**：列表页支持按具体某天筛选，顶部"合计"栏实时展示所选日期金额与笔数（独立聚合接口，无视分页）
 - **年份筛选**：消费记录和消费统计支持跨年年份选择（含当年及前后年份），列表导出可按年份筛选（v2.6.14）
+- **跨年月份统计**：消费统计支持从某年某月到另一年某月的区间
 - **月度统计**：独立"消费统计"侧边栏入口，按分类汇总、饼图、年度月度趋势筛选（与日视图互补）
 - **金额统计**：记录消费金额，保留2位小数；所选日期自动汇总
 - **日期管理**：记录消费日期
@@ -319,16 +323,16 @@ knowledge_base/
 │   │   ├── js/                # codemirror、easymde、marked、highlight 等
 │   │   └── fonts/             # Font Awesome、Inter 字体
 │   └── uploads/               # 用户上传图片（png/jpg/jpeg/gif/webp）
-├── tests/                     # pytest 测试套件（接口测试访问本地运行服务）
+├── tests/                     # pytest 测试套件（临时 SQLite + Flask test client）
 │   ├── conftest.py            # 共享 fixture（client/auth/temp_*）
-│   ├── pytest.ini             # markers 与默认参数
-│   ├── test_smoke.py          # P0 冒烟（含安全加固、本月事项统计等）
+│   ├── test_smoke.py          # P0 API 冒烟与日报/消费统计回归
 │   ├── test_kiwi_sales_import.py # 销售 CSV 导入与模板编码回归
 │   ├── test_expense_import.py # 消费 CSV 导入回归（导出→删除→导入回环）
 │   ├── test_security.py       # 安全测试
-│   ├── test_performance.py    # 性能测试
+│   ├── test_performance.py    # 响应时间基线
 │   ├── test_fault_tolerance.py# 容错测试
-│   └── test_utils.py          # 工具函数测试
+│   ├── test_utils.py          # 工具函数测试
+├── pytest.ini                 # 测试发现范围与 markers
 ├── docs/                      # 项目文档 / Obsidian 知识库（git 追踪）
 │   ├── ARCHITECTURE.md        # 架构说明（分层、模块、安全、部署）
 │   ├── modules/               # 模块文档（auth/articles/kiwi-sales/expenses）
@@ -341,7 +345,7 @@ knowledge_base/
 │   ├── ALIYUN_DEPLOY.md / PROMETHEUS_SKYWALKING_SETUP.md
 │   └── TEST_*.md / TOKEN_*.md # 测试与 Token 优化系列文档
 ├── scripts/                   # 辅助脚本（测试 Excel/合并导出等）
-├── .github/                   # GitHub 配置与 Playwright workflow
+├── .github/                   # GitHub 配置、Python 测试与 Playwright workflows
 ├── grafana/                   # Grafana 监控面板 JSON
 ├── requirements.txt           # Python 依赖
 ├── README.md / VERSION.md     # 项目说明与完整版本历史
@@ -365,7 +369,7 @@ knowledge_base/
 
 ## 📝 版本历史
 
-完整版本历史请查看 [VERSION.md](VERSION.md)（v1.0.0 → v2.6.14）。
+完整版本历史请查看 [VERSION.md](VERSION.md)（v1.0.0 → v2.6.15）。
 发布说明（v2.1.0 → v2.2.1）另见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
 ## 🔧 配置说明

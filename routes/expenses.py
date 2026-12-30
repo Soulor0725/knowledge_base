@@ -27,6 +27,52 @@ _IMPORT_HEADER_ALIASES = {
 }
 
 
+def _get_expense_stats_range():
+    """解析消费统计的跨年日期区间，兼容旧的 year/start_month/end_month 参数。"""
+    year = request.args.get('year', '', type=str).strip()
+    start_year = request.args.get('start_year', '', type=str).strip()
+    end_year = request.args.get('end_year', '', type=str).strip()
+    start_month = request.args.get('start_month', '', type=str).strip()
+    end_month = request.args.get('end_month', '', type=str).strip()
+
+    if not start_year:
+        start_year = year
+    if not end_year:
+        end_year = start_year
+
+    def valid_year(value):
+        return value.isdigit() and len(value) == 4
+
+    def valid_month(value):
+        return value.isdigit() and 1 <= int(value) <= 12
+
+    if start_year and not valid_year(start_year):
+        return None, None, None, jsonify({'error': '开始年份参数不合法'}), 400
+    if end_year and not valid_year(end_year):
+        return None, None, None, jsonify({'error': '结束年份参数不合法'}), 400
+    if start_month and not valid_month(start_month):
+        return None, None, None, jsonify({'error': '开始月份参数不合法'}), 400
+    if end_month and not valid_month(end_month):
+        return None, None, None, jsonify({'error': '结束月份参数不合法'}), 400
+
+    if not start_year:
+        return None, None, None, None, None
+
+    sy = int(start_year)
+    ey = int(end_year or start_year)
+    sm = int(start_month or '1')
+    em = int(end_month or '12')
+    if (ey, em) < (sy, sm):
+        return None, None, None, jsonify({'error': '结束日期不能早于开始日期'}), 400
+
+    start = f"{sy:04d}-{sm:02d}-01"
+    if em == 12:
+        end = f"{ey + 1:04d}-01-01"
+    else:
+        end = f"{ey:04d}-{em + 1:02d}-01"
+    return start, end, {'start_year': sy, 'end_year': ey, 'start_month': sm, 'end_month': em}, None, None
+
+
 def _decode_import_csv(raw):
     """解码上传的 CSV：兼容本系统导出的 GBK，以及 Excel 常见的 UTF-8/UTF-8 BOM。"""
     for encoding in ('utf-8-sig', 'gb18030'):
@@ -276,6 +322,8 @@ def get_expenses_stats():
     year = request.args.get('year', '', type=str)
     start_month = request.args.get('start_month', '', type=str)
     end_month = request.args.get('end_month', '', type=str)
+    start_year = request.args.get('start_year', '', type=str)
+    end_year = request.args.get('end_year', '', type=str)
     month = request.args.get('month', '', type=str)
 
     db = get_db()
@@ -286,6 +334,16 @@ def get_expenses_stats():
         if m_start and m_end:
             conditions = ['user_id = ?', 'date >= ?', 'date < ?']
             params = [g.user_id, m_start, m_end]
+        else:
+            conditions = ['user_id = ?']
+            params = [g.user_id]
+    elif start_year or end_year:
+        start, end, _range, err, _ = _get_expense_stats_range()
+        if err:
+            return err
+        if start and end:
+            conditions = ['user_id = ?', 'date >= ?', 'date < ?']
+            params = [g.user_id, start, end]
         else:
             conditions = ['user_id = ?']
             params = [g.user_id]
@@ -355,6 +413,8 @@ def get_expenses_today():
 @login_required
 def get_expenses_stats_monthly():
     year = request.args.get('year', '', type=str)
+    start_year = request.args.get('start_year', '', type=str)
+    end_year = request.args.get('end_year', '', type=str)
     start_month = request.args.get('start_month', '', type=str)
     end_month = request.args.get('end_month', '', type=str)
 
@@ -364,30 +424,52 @@ def get_expenses_stats_monthly():
     conditions = ['user_id = ?']
     params = [g.user_id]
 
-    if year:
+    cross_year = bool(start_year or end_year)
+    if cross_year:
+        start, end, _range, err, _ = _get_expense_stats_range()
+        if err:
+            return err
+        if start and end:
+            conditions.append('date >= ? AND date < ?')
+            params.extend([start, end])
+    elif year:
         yr_start, yr_end = year_to_range(year)
         if yr_start and yr_end:
             conditions.append('date >= ? AND date < ?')
             params.extend([yr_start, yr_end])
-    if start_month:
-        conditions.append('substr(date, 6, 2) >= ?')
-        params.append(start_month)
-    if end_month:
-        conditions.append('substr(date, 6, 2) <= ?')
-        params.append(end_month)
+    if not (start_year or end_year):
+        if start_month:
+            conditions.append('substr(date, 6, 2) >= ?')
+            params.append(start_month)
+        if end_month:
+            conditions.append('substr(date, 6, 2) <= ?')
+            params.append(end_month)
 
     where_clause = ' AND '.join(conditions)
 
-    cursor.execute(
-        f"SELECT CAST(substr(date, 6, 2) AS INTEGER) as month, SUM(amount) as total "
-        f"FROM expenses WHERE {where_clause} GROUP BY month ORDER BY month",
-        params
-    )
+    if cross_year:
+        cursor.execute(
+            f"SELECT substr(date, 1, 7) as period, SUM(amount) as total "
+            f"FROM expenses WHERE {where_clause} GROUP BY period ORDER BY period",
+            params
+        )
+    else:
+        cursor.execute(
+            f"SELECT CAST(substr(date, 6, 2) AS INTEGER) as month, SUM(amount) as total "
+            f"FROM expenses WHERE {where_clause} GROUP BY month ORDER BY month",
+            params
+        )
     rows = cursor.fetchall()
 
     months = []
     for row in rows:
-        months.append({'month': row['month'], 'total': round(row['total'] or 0, 2)})
+        if cross_year:
+            period = row['period']
+            year_part, month_part = period.split('-', 1)
+            months.append({'period': period, 'year': int(year_part), 'month': int(month_part),
+                           'total': round(row['total'] or 0, 2)})
+        else:
+            months.append({'month': row['month'], 'total': round(row['total'] or 0, 2)})
 
     return jsonify({'months': months})
 
@@ -397,6 +479,8 @@ def get_expenses_stats_monthly():
 def get_expenses_stats_monthly_by_category():
     """按月×分类返回支出明细，供堆叠图使用。"""
     year = request.args.get('year', '', type=str)
+    start_year = request.args.get('start_year', '', type=str)
+    end_year = request.args.get('end_year', '', type=str)
     start_month = request.args.get('start_month', '', type=str)
     end_month = request.args.get('end_month', '', type=str)
 
@@ -406,32 +490,48 @@ def get_expenses_stats_monthly_by_category():
     conditions = ['user_id = ?']
     params = [g.user_id]
 
-    if year:
+    cross_year = bool(start_year or end_year)
+    if cross_year:
+        start, end, _range, err, _ = _get_expense_stats_range()
+        if err:
+            return err
+        if start and end:
+            conditions.append('date >= ? AND date < ?')
+            params.extend([start, end])
+    elif year:
         yr_start, yr_end = year_to_range(year)
         if yr_start and yr_end:
             conditions.append('date >= ? AND date < ?')
             params.extend([yr_start, yr_end])
-    if start_month:
-        conditions.append('substr(date, 6, 2) >= ?')
-        params.append(start_month)
-    if end_month:
-        conditions.append('substr(date, 6, 2) <= ?')
-        params.append(end_month)
+    if not (start_year or end_year):
+        if start_month:
+            conditions.append('substr(date, 6, 2) >= ?')
+            params.append(start_month)
+        if end_month:
+            conditions.append('substr(date, 6, 2) <= ?')
+            params.append(end_month)
 
     where_clause = ' AND '.join(conditions)
 
-    cursor.execute(
-        f"SELECT CAST(substr(date, 6, 2) AS INTEGER) as month, category, SUM(amount) as total "
-        f"FROM expenses WHERE {where_clause} GROUP BY month, category ORDER BY month, total DESC",
-        params
-    )
+    if cross_year:
+        cursor.execute(
+            f"SELECT substr(date, 1, 7) as period, category, SUM(amount) as total "
+            f"FROM expenses WHERE {where_clause} GROUP BY period, category ORDER BY period, total DESC",
+            params
+        )
+    else:
+        cursor.execute(
+            f"SELECT CAST(substr(date, 6, 2) AS INTEGER) as month, category, SUM(amount) as total "
+            f"FROM expenses WHERE {where_clause} GROUP BY month, category ORDER BY month, total DESC",
+            params
+        )
     rows = cursor.fetchall()
 
     # 收集所有分类
     categories_set = set()
     month_map = {}  # month -> {category: total}
     for row in rows:
-        m = row['month']
+        m = row['period'] if cross_year else row['month']
         cat = row['category']
         categories_set.add(cat)
         if m not in month_map:
@@ -453,6 +553,8 @@ def get_expenses_stats_monthly_by_category():
 def get_expenses_stats_daily():
     """按日返回支出汇总，用于日均分析。"""
     year = request.args.get('year', '', type=str)
+    start_year = request.args.get('start_year', '', type=str)
+    end_year = request.args.get('end_year', '', type=str)
     start_month = request.args.get('start_month', '', type=str)
     end_month = request.args.get('end_month', '', type=str)
 
@@ -462,17 +564,25 @@ def get_expenses_stats_daily():
     conditions = ['user_id = ?']
     params = [g.user_id]
 
-    if year:
+    if start_year or end_year:
+        start, end, _range, err, _ = _get_expense_stats_range()
+        if err:
+            return err
+        if start and end:
+            conditions.append('date >= ? AND date < ?')
+            params.extend([start, end])
+    elif year:
         yr_start, yr_end = year_to_range(year)
         if yr_start and yr_end:
             conditions.append('date >= ? AND date < ?')
             params.extend([yr_start, yr_end])
-    if start_month:
-        conditions.append('substr(date, 6, 2) >= ?')
-        params.append(start_month)
-    if end_month:
-        conditions.append('substr(date, 6, 2) <= ?')
-        params.append(end_month)
+    if not (start_year or end_year):
+        if start_month:
+            conditions.append('substr(date, 6, 2) >= ?')
+            params.append(start_month)
+        if end_month:
+            conditions.append('substr(date, 6, 2) <= ?')
+            params.append(end_month)
 
     where_clause = ' AND '.join(conditions)
 
@@ -495,6 +605,8 @@ def get_expenses_stats_daily():
 def get_expenses_stats_category_trend():
     """按分类返回月度支出趋势，用于多线对比。"""
     year = request.args.get('year', '', type=str)
+    start_year = request.args.get('start_year', '', type=str)
+    end_year = request.args.get('end_year', '', type=str)
     start_month = request.args.get('start_month', '', type=str)
     end_month = request.args.get('end_month', '', type=str)
     # 指定关注的分类，逗号分隔；为空则返回全部
@@ -506,17 +618,26 @@ def get_expenses_stats_category_trend():
     conditions = ['user_id = ?']
     params = [g.user_id]
 
-    if year:
+    cross_year = bool(start_year or end_year)
+    if cross_year:
+        start, end, _range, err, _ = _get_expense_stats_range()
+        if err:
+            return err
+        if start and end:
+            conditions.append('date >= ? AND date < ?')
+            params.extend([start, end])
+    elif year:
         yr_start, yr_end = year_to_range(year)
         if yr_start and yr_end:
             conditions.append('date >= ? AND date < ?')
             params.extend([yr_start, yr_end])
-    if start_month:
-        conditions.append('substr(date, 6, 2) >= ?')
-        params.append(start_month)
-    if end_month:
-        conditions.append('substr(date, 6, 2) <= ?')
-        params.append(end_month)
+    if not (start_year or end_year):
+        if start_month:
+            conditions.append('substr(date, 6, 2) >= ?')
+            params.append(start_month)
+        if end_month:
+            conditions.append('substr(date, 6, 2) <= ?')
+            params.append(end_month)
     if focus:
         focus_cats = [c.strip() for c in focus.split(',') if c.strip()]
         if focus_cats:
@@ -526,11 +647,18 @@ def get_expenses_stats_category_trend():
 
     where_clause = ' AND '.join(conditions)
 
-    cursor.execute(
-        f"SELECT category, CAST(substr(date, 6, 2) AS INTEGER) as month, SUM(amount) as total "
-        f"FROM expenses WHERE {where_clause} GROUP BY category, month ORDER BY category, month",
-        params
-    )
+    if cross_year:
+        cursor.execute(
+            f"SELECT category, substr(date, 1, 7) as period, SUM(amount) as total "
+            f"FROM expenses WHERE {where_clause} GROUP BY category, period ORDER BY category, period",
+            params
+        )
+    else:
+        cursor.execute(
+            f"SELECT category, CAST(substr(date, 6, 2) AS INTEGER) as month, SUM(amount) as total "
+            f"FROM expenses WHERE {where_clause} GROUP BY category, month ORDER BY category, month",
+            params
+        )
     rows = cursor.fetchall()
 
     # 整理为 {category: {month: total}}
@@ -538,7 +666,7 @@ def get_expenses_stats_category_trend():
     months_set = set()
     for row in rows:
         cat = row['category']
-        m = row['month']
+        m = row['period'] if cross_year else row['month']
         months_set.add(m)
         if cat not in cat_map:
             cat_map[cat] = {}

@@ -21,7 +21,9 @@
 | GET/POST | `/api/expenses/export` | 导出 CSV |
 | POST | `/api/expenses/import` | 导入 CSV（v2.6.12） |
 
-列表查询支持 `year=YYYY`，按完整自然年筛选；未指定年份时保持原有筛选行为。
+列表查询支持 `year=YYYY`，按完整自然年筛选；未指定年份时保持原有筛选行为。消费统计接口支持 `start_year`、`start_month`、`end_year`、`end_month`，可查询跨年月份区间。
+
+首页今日概览通过今日合计数据展示当天消费金额和记录笔数；消费记录新增、编辑、删除或导入后刷新摘要。
 
 ## 请求/响应示例
 

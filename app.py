@@ -43,7 +43,7 @@ logger.info(f"Working dir: {__import__('os').getcwd()}")
 logger.info("=" * 50)
 
 
-def create_app():
+def create_app(test_config=None):
     """创建 Flask 应用"""
     app = Flask(__name__, static_folder='static')
     CORS(app, origins=['http://localhost:5001', 'http://127.0.0.1:5001', 'http://localhost:5173', 'http://127.0.0.1:5173'])
@@ -63,6 +63,8 @@ def create_app():
             f.write(app.config['SECRET_KEY'])
         os.chmod(_SECRET_KEY_FILE, 0o600)
     app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB 上传大小限制
+    if test_config:
+        app.config.update(test_config)
 
     # 错误处理器
     from werkzeug.exceptions import BadRequest

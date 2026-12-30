@@ -1,6 +1,6 @@
 # 智慧管理中心（Echo）- 项目架构说明
 
-> 对应版本：**v2.6.14**（2026-12-28）
+> 对应版本：**v2.6.15**（2026-12-30）
 >
 > 本文档描述当前代码的真实分层、模块边界、数据流、安全约束与测试体系，作为开发与部署的架构参考。
 
@@ -165,7 +165,7 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 
 ### 6.1 监控指标
 
-- `GET /metrics` 暴露：`http_requests_total{method,endpoint,status}`、`http_request_duration_seconds`、`db_query_duration_seconds`、`active_requests`、`app_info{version,environment}`（当前版本 `2.6.14`）。
+- `GET /metrics` 暴露：`http_requests_total{method,endpoint,status}`、`http_request_duration_seconds`、`db_query_duration_seconds`、`active_requests`、`app_info{version,environment}`（当前版本 `2.6.15`）。
 - 版本号单一来源：`config.APP_VERSION` 同时供 `/api/health` 的 `version` 字段、Prometheus `app_info` 与前端页头「Echo」旁的版本徽标使用；新增版本只需修改该常量并同步文档。
 - 慢请求（>1s）记录 warning 日志；响应头 `X-Response-Time` 返回耗时。
 - SkyWalking：`SKYWALKING_ENABLED=0/1` 强制关闭/开启；未设置时先探测 `SKYWALKING_BACKEND`（默认 `127.0.0.1:11800`）是否可达，不可达则静默跳过。
@@ -178,17 +178,19 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 
 ## 七、测试体系
 
-- 接口测试直接请求运行中的本地服务 `http://localhost:5001/api`（`requests`），共享 fixture 位于 `tests/conftest.py`：`client`、`auth`、`temp_article`、`temp_expense`、`temp_overtime`、`temp_kiwi`。
-- 测试标记（`tests/pytest.ini`）：`p0` 核心冒烟、`p1` 回归、`p2` 次要、`smoke`、`regression`、`security`、`performance`、`fault_tolerance`、`ui`。
+- API 测试使用 Flask test client，不依赖外部运行中的服务；共享 fixture 在 `tests/conftest.py` 使用临时 SQLite 数据库，测试数据不会写入日常数据库。
+- 测试发现与标记配置位于根目录 `pytest.ini`：默认仅收集 `tests/test_*.py`，避免弃用的根目录 `smoke_test.py` 在收集阶段执行；标记包含 `p0`、`p1`、`p2`、`smoke`、`regression`、`security`、`performance`、`fault_tolerance`。
 - 主要文件：
-  - `tests/test_smoke.py`：全模块 P0 冒烟（认证、知识库、销售、加班、消费、安全加固等）；
+  - `tests/test_smoke.py`：全模块 P0 冒烟（认证、知识库、销售、消费与跨年统计）；
   - `tests/test_expense_import.py`：消费记录 CSV 导入导出闭环、Excel 格式兼容、非法行跳过、异常输入与鉴权；
   - `tests/test_security.py`、`tests/test_performance.py`、`tests/test_fault_tolerance.py`、`tests/test_utils.py`：专项测试；
+  - `.github/workflows/python-tests.yml`：push / pull request 自动运行 pytest；
   - `.github/workflows/playwright.yml`：Playwright E2E 工作流配置。
 - 常用命令：
 
 ```bash
 pytest -m p0 -q
+pytest -q
 pytest tests/test_expense_import.py -q
 pytest tests/test_smoke.py -q
 ```

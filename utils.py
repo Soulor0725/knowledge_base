@@ -61,7 +61,9 @@ def validate_date(date_str, field='日期'):
     if not date_str:
         return None
     try:
-        datetime.strptime(date_str, '%Y-%m-%d')
+        parsed_date = datetime.strptime(date_str, '%Y-%m-%d')
+        if parsed_date.strftime('%Y-%m-%d') != date_str:
+            raise ValueError('日期格式不规范')
         return None
     except (ValueError, TypeError):
         return (jsonify({'error': f'{field}格式错误，请使用YYYY-MM-DD'}), 400)

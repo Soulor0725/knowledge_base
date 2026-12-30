@@ -36,7 +36,7 @@ class TestPerformance:
     def test_kiwi_report_response_time(self, client, auth):
         """销售报表查询 < 1000ms"""
         start = time.time()
-        r = client.get(f'{BASE}/kiwi-sales/report', headers=auth)
+        r = client.get(f'{BASE}/kiwi-sales-report', headers=auth)
         elapsed_ms = (time.time() - start) * 1000
         assert r.status_code == 200
         assert elapsed_ms < 1000, f"Kiwi report took {elapsed_ms:.0f}ms (threshold 1000ms)"

@@ -1,117 +1,178 @@
-"""
-Echo 知识库系统 - 共享测试 Fixtures
-所有测试文件通过 pytest 的 conftest 机制自动加载本文件中的 fixtures。
-
-使用方式：
-    def test_xxx(auth, client):
-        r = client.get('/api/articles', headers=auth)
-        assert r.status_code == 200
-"""
-import pytest
-import requests
+"""共享测试 fixtures：在临时 SQLite 数据库和 Flask 测试客户端上运行。"""
+import io
 import random
+import sqlite3
 import string
 
-BASE_URL = 'http://localhost:5001/api'
+import pytest
+from passlib.hash import pbkdf2_sha256
 
 
 def _random_user():
-    """生成随机测试用户名和密码"""
-    u = 't_' + ''.join(random.choices(string.ascii_lowercase, k=6))
-    return u, 'Test1234'
+    username = 't_' + ''.join(random.choices(string.ascii_lowercase, k=8))
+    return username, 'Test1234'
 
 
-@pytest.fixture(scope="session")
-def client():
-    """
-    复用单一 requests.Session，避免每测试重建 TCP 连接。
-    整个测试会话期间共享一个 session，测试结束后关闭。
-    """
-    s = requests.Session()
-    s.headers.update({'Content-Type': 'application/json'})
-    yield s
-    s.close()
+class _Response:
+    def __init__(self, response):
+        self._response = response
+
+    def json(self):
+        return self._response.get_json()
+
+    @property
+    def text(self):
+        return self._response.get_data(as_text=True)
+
+    @property
+    def content(self):
+        return self._response.data
+
+    def __getattr__(self, name):
+        return getattr(self._response, name)
 
 
-@pytest.fixture(scope="session")
-def auth(client):
-    """
-    一次注册+登录，全 session 复用 token。
-    所有需要鉴权的测试都依赖此 fixture。
-    """
-    u, p = _random_user()
-    r = client.post(f'{BASE_URL}/auth/register', json={
-        'username': u, 'password': p, 'name': u
+class _Client:
+    """Keep the requests-style interface used by API tests over Flask's local client."""
+    def __init__(self, client):
+        self._client = client
+
+    def request(self, method, url, **kwargs):
+        from urllib.parse import urlsplit
+
+        parsed = urlsplit(url)
+        path = parsed.path or '/'
+        if parsed.query:
+            path = f'{path}?{parsed.query}'
+        params = kwargs.pop('params', None)
+        if params:
+            kwargs['query_string'] = params
+
+        files = kwargs.pop('files', None)
+        if files:
+            data = kwargs.setdefault('data', {})
+            for field, upload in files.items():
+                filename, content, content_type = upload
+                if isinstance(content, str):
+                    content = content.encode()
+                data[field] = (io.BytesIO(content), filename, content_type)
+
+        headers = kwargs.get('headers')
+        if headers:
+            kwargs['headers'] = {key: value for key, value in headers.items() if value is not None}
+        return _Response(self._client.open(path, method=method, **kwargs))
+
+    def get(self, url, **kwargs):
+        return self.request('GET', url, **kwargs)
+
+    def post(self, url, **kwargs):
+        return self.request('POST', url, **kwargs)
+
+    def put(self, url, **kwargs):
+        return self.request('PUT', url, **kwargs)
+
+    def delete(self, url, **kwargs):
+        return self.request('DELETE', url, **kwargs)
+
+
+@pytest.fixture(scope='session')
+def app(tmp_path_factory):
+    import db
+    from app import create_app
+
+    db_path = tmp_path_factory.mktemp('echo-test-db') / 'knowledge_base_test.db'
+    original_database = db.DATABASE
+    db.DATABASE = str(db_path)
+    db.init_db()
+
+    connection = sqlite3.connect(db.DATABASE)
+    try:
+        connection.execute(
+            'INSERT INTO users (username, password, name) VALUES (?, ?, ?)',
+            ('root', pbkdf2_sha256.hash('root123'), '测试管理员')
+        )
+        root_id = connection.execute(
+            'SELECT id FROM users WHERE username = ?', ('root',)
+        ).fetchone()[0]
+        connection.execute(
+            'INSERT INTO categories (name, color, user_id) VALUES (?, ?, ?)',
+            ('工作日报', '#f472b6', root_id)
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    application = create_app({
+        'TESTING': True,
+        'SECRET_KEY': 'echo-pytest-secret-key-with-at-least-32-bytes',
     })
-    if r.status_code != 201:  # 用户已存在则直接登录
-        r = client.post(f'{BASE_URL}/auth/login', json={
-            'username': u, 'password': p
-        })
-    token = r.json()['token']
-    headers = {'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}
-    # 为新用户创建默认分类（分类按用户隔离），确保文章创建类测试可用
-    for cat in ('技术', '生活', '学习', '工作'):
-        client.post(f'{BASE_URL}/categories', headers=headers, json={'name': cat})
+    yield application
+    db.DATABASE = original_database
+
+
+@pytest.fixture(scope='function')
+def client(app):
+    return _Client(app.test_client())
+
+
+@pytest.fixture(scope='function')
+def auth(client):
+    username, password = _random_user()
+    response = client.post('/api/auth/register', json={
+        'username': username, 'password': password, 'name': username
+    })
+    assert response.status_code == 201, response.text
+    headers = {'Authorization': f"Bearer {response.json()['token']}"}
+
+    for category in ('技术', '生活', '学习', '工作'):
+        created = client.post('/api/categories', headers=headers, json={'name': category})
+        assert created.status_code == 201, created.text
     return headers
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope='function')
 def admin_auth(client):
-    """
-    管理员账号（root/root123）。
-    用于需要高权限或预设数据的测试。
-    """
-    r = client.post(f'{BASE_URL}/auth/login', json={
+    response = client.post('/api/auth/login', json={
         'username': 'root', 'password': 'root123'
     })
-    if r.status_code != 200:
-        pytest.skip('管理员登录失败，跳过需要管理员权限的测试')
-    token = r.json()['token']
-    return {'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}
+    assert response.status_code == 200, response.text
+    return {'Authorization': f"Bearer {response.json()['token']}"}
 
 
 @pytest.fixture
 def temp_article(auth, client):
-    """
-    创建一篇临时文章，测试结束后自动清理。
-    适用于需要"已存在文章"的场景（更新/删除/详情）。
-    """
-    r = client.post(f'{BASE_URL}/articles', headers=auth, json={
+    response = client.post('/api/articles', headers=auth, json={
         'title': 'Temp Article', 'content': 'Temp content', 'category': '技术'
     })
-    aid = r.json()['id']
-    yield aid
-    # 测试后清理（忽略删除失败）
-    client.delete(f'{BASE_URL}/articles/{aid}', headers=auth)
+    assert response.status_code == 201, response.text
+    article_id = response.json()['id']
+    yield article_id
+    client.delete(f'/api/articles/{article_id}', headers=auth)
 
 
 @pytest.fixture
 def temp_expense(auth, client):
-    """
-    创建一条临时消费记录，测试结束后自动清理。
-    """
-    r = client.post(f'{BASE_URL}/expenses', headers=auth, json={
+    response = client.post('/api/expenses', headers=auth, json={
         'category': '交通', 'amount': 10.0, 'date': '2026-07-08'
     })
-    eid = r.json()['id']
-    yield eid
-    client.delete(f'{BASE_URL}/expenses/{eid}', headers=auth)
+    assert response.status_code == 201, response.text
+    expense_id = response.json()['id']
+    yield expense_id
+    client.delete(f'/api/expenses/{expense_id}', headers=auth)
 
 
 @pytest.fixture
 def temp_kiwi(auth, client):
-    """
-    创建一条临时猕猴桃订单，测试结束后自动清理。
-    """
-    r = client.post(f'{BASE_URL}/kiwi-sales', headers=auth, json={
+    response = client.post('/api/kiwi-sales', headers=auth, json={
         'customer_name': 'TestCust',
         'phone': '13800138000',
         'address': 'TestAddr',
         'order_date': '2026-07-08',
         'quantity': 10,
         'payment_amount': 500.0,
-        'status': '未发货'
+        'status': '未发货',
     })
-    kid = r.json()['id']
-    yield kid
-    client.delete(f'{BASE_URL}/kiwi-sales/{kid}', headers=auth)
+    assert response.status_code == 201, response.text
+    kiwi_id = response.json()['id']
+    yield kiwi_id
+    client.delete(f'/api/kiwi-sales/{kiwi_id}', headers=auth)

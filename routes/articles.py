@@ -288,7 +288,18 @@ def get_categories():
         GROUP BY c.id
         ORDER BY c.created_at
     ''', (g.user_id, g.user_id))
-    categories = [dict(row) for row in cursor.fetchall()]
+    categories_by_name = {}
+    category_order = []
+    for row in cursor.fetchall():
+        category = dict(row)
+        name = category['name']
+        if name not in categories_by_name:
+            categories_by_name[name] = category
+            category_order.append(name)
+        elif category['user_id'] == g.user_id:
+            categories_by_name[name] = category
+
+    categories = [categories_by_name[name] for name in category_order]
     return jsonify(categories)
 
 
@@ -324,13 +335,13 @@ def create_category():
 def delete_category(category_id):
     db = get_db()
     cursor = db.cursor()
-    cursor.execute('SELECT name FROM categories WHERE id = ? AND (user_id = ? OR user_id = 0)', (category_id, g.user_id))
+    cursor.execute('SELECT name FROM categories WHERE id = ? AND user_id = ?', (category_id, g.user_id))
     row = cursor.fetchone()
     if not row:
         return jsonify({'error': '分类不存在'}), 404
     cat_name = row['name']
     try:
-        cursor.execute('DELETE FROM categories WHERE id = ? AND (user_id = ? OR user_id = 0)', (category_id, g.user_id))
+        cursor.execute('DELETE FROM categories WHERE id = ? AND user_id = ?', (category_id, g.user_id))
         cursor.execute("UPDATE articles SET category = '未分类' WHERE category = ? AND user_id = ?", (cat_name, g.user_id))
         err = safe_commit(db)
         if err:
