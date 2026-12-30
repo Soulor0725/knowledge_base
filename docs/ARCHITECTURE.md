@@ -1,6 +1,6 @@
 # 智慧管理中心（Echo）- 项目架构说明
 
-> 对应版本：**v2.6.16**（2026-12-30）
+> 对应版本：**v2.6.17**（2026-12-31）
 >
 > 本文档描述当前代码的真实分层、模块边界、数据流、安全约束与测试体系，作为开发与部署的架构参考。
 
@@ -78,7 +78,7 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 |------|------|------|----------|
 | 认证 | `routes/auth.py` | `/api/auth` | `POST /register`、`POST /login`、`GET/PUT /me`、`POST /change-password` |
 | 知识库 | `routes/articles.py` | `/api` | `/articles` CRUD、`/articles/batch-delete`、`/articles/navigate`、`/articles/:id/favorite`、`/categories`、`/tags`、`/stats`、`/upload`、`/articles/monthly-summary`、`/articles/monthly-summary/export` |
-| 猕猴桃销售 | `routes/kiwi_sales.py` | `/api` | `/kiwi-sales` CRUD、`/kiwi-sales/batch-delete`、`/kiwi-sales-report`、`/kiwi-order-source`、`/kiwi-sales/export`（GET/POST）、`/kiwi-sales/import-template`（GET）、`/kiwi-sales/import`（POST） |
+| 猕猴桃销售 | `routes/kiwi_sales.py` | `/api` | `/kiwi-sales` CRUD、`/kiwi-sales/batch-delete`、`/kiwi-sales-report`、`/kiwi-order-source`、`/kiwi-sales-region-report`、`/kiwi-sales/export`（GET/POST）、`/kiwi-sales/import-template`（GET）、`/kiwi-sales/import`（POST） |
 | 加班记录 | `routes/overtime.py` | `/api` | `/overtime` CRUD、`/overtime/batch-delete`、`/overtime/stats`、`/overtime/stats/monthly` |
 | 消费记录 | `routes/expenses.py` | `/api` | `/expenses` CRUD、`/expenses/batch-delete`、`/expenses/stats`、`/expenses/today`、`/expenses/stats/monthly`、`/expenses/stats/monthly-by-category`、`/expenses/stats/daily`、`/expenses/stats/category-trend`、`/expenses/export`（GET/POST）、`/expenses/import`（POST） |
 
@@ -165,7 +165,7 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 
 ### 6.1 监控指标
 
-- `GET /metrics` 暴露：`http_requests_total{method,endpoint,status}`、`http_request_duration_seconds`、`db_query_duration_seconds`、`active_requests`、`app_info{version,environment}`（当前版本 `2.6.16`）。
+- `GET /metrics` 暴露：`http_requests_total{method,endpoint,status}`、`http_request_duration_seconds`、`db_query_duration_seconds`、`active_requests`、`app_info{version,environment}`（当前版本 `2.6.17`）。
 - 版本号单一来源：`config.APP_VERSION` 同时供 `/api/health` 的 `version` 字段、Prometheus `app_info` 与前端页头「Echo」旁的版本徽标使用；新增版本只需修改该常量并同步文档。
 - 慢请求（>1s）记录 warning 日志；响应头 `X-Response-Time` 返回耗时。
 - SkyWalking：`SKYWALKING_ENABLED=0/1` 强制关闭/开启；未设置时先探测 `SKYWALKING_BACKEND`（默认 `127.0.0.1:11800`）是否可达，不可达则静默跳过。

@@ -1880,6 +1880,12 @@
                         <span class="category-name">订单来源</span>
                     </div>
                 </div>
+                <div class="category-item" onclick="showSalesRegionPage()">
+                    <div class="category-left">
+                        <div class="category-dot" style="background:#a855f7;"></div>
+                        <span class="category-name">订单分布</span>
+                    </div>
+                </div>
             </div>
             <div class="sidebar-section">
                 <h3 style="display:flex;align-items:center;gap:8px;justify-content:flex-start;"><i class="fa fa-money" style="color: #14b8a6;"></i><span>记账</span></h3>
@@ -3683,6 +3689,9 @@ function openProfileModal() {
         let kiwiSalesYearSearch = '';
         let kiwiSalesStatusSearch = '';
         let kiwiSalesTrackingSearch = '';
+        let kiwiSalesAddressSearch = '';
+        let kiwiSalesProvinceSearch = '';
+        let kiwiSalesCitySearch = '';
         
         async function loadKiwiSales() {
             try {
@@ -3701,6 +3710,15 @@ function openProfileModal() {
                 }
                 if (kiwiSalesTrackingSearch) {
                     url += `&tracking=${encodeURIComponent(kiwiSalesTrackingSearch)}`;
+                }
+                if (kiwiSalesAddressSearch) {
+                    url += `&address=${encodeURIComponent(kiwiSalesAddressSearch)}`;
+                }
+                if (kiwiSalesProvinceSearch) {
+                    url += `&province=${encodeURIComponent(kiwiSalesProvinceSearch)}`;
+                }
+                if (kiwiSalesCitySearch) {
+                    url += `&city=${encodeURIComponent(kiwiSalesCitySearch)}`;
                 }
                 const response = await fetchWithTimeout(url, {
                     headers: getAuthHeaders()
@@ -3748,12 +3766,15 @@ function openProfileModal() {
             kiwiSalesTrackingSearch = '';
             kiwiSalesYearSearch = '';
             kiwiSalesStatusSearch = '';
+            kiwiSalesAddressSearch = '';
+            kiwiSalesProvinceSearch = '';
+            kiwiSalesCitySearch = '';
             // 重新加载所有订单
             kiwiSalesCurrentPage = 1;
             loadKiwiSales();
         }
         
-        function showKiwiSales() {
+        function showKiwiSales(regionProvince = '', regionCity = '', regionYear = '') {
             const todayPanel = document.getElementById('todayPanel');
             if (todayPanel) todayPanel.style.display = 'none';
             window.scrollTo(0, 0);
@@ -3763,6 +3784,10 @@ function openProfileModal() {
             kiwiSalesTrackingSearch = '';
             kiwiSalesYearSearch = '';
             kiwiSalesStatusSearch = '';
+            kiwiSalesAddressSearch = '';
+            kiwiSalesProvinceSearch = regionProvince || '';
+            kiwiSalesCitySearch = regionCity || '';
+            kiwiSalesYearSearch = regionYear || '';
             // 隐藏文章工具栏
             const toolbar = document.querySelector('.toolbar');
             if (toolbar) {
@@ -3920,6 +3945,9 @@ function openProfileModal() {
                     opt.textContent = y + '年';
                     yearSelect.appendChild(opt);
                 }
+                if (kiwiSalesYearSearch) {
+                    yearSelect.value = kiwiSalesYearSearch;
+                }
             }
             loadKiwiSales();
         }
@@ -4025,6 +4053,8 @@ function openProfileModal() {
         // 订单来源模块
         let orderSourceData = {};
         let orderSourceYear = new Date().getFullYear();
+        let orderSourcePage = 1;
+        const ORDER_SOURCE_PAGE_SIZE = 5;
         
         function showOrderSourcePage() {
             window.scrollTo(0, 0);
@@ -4050,16 +4080,239 @@ function openProfileModal() {
                             </select>
                             <button class="btn btn-secondary" onclick="resetOrderSourceYear()" style="padding:8px 16px;font-size:12px;font-weight:500;"><i class="fa fa-refresh"></i> 重置</button>
                         </div>
-                        <h2 style="color: #94a3b8; margin: 0; font-size: 18px; text-align: center; flex: 1; font-weight: 500;">订单来源</h2>
+                        <h2 style="color: #cbd5e1; margin: 0; font-size: 16px; text-align: center; flex: 1; font-weight: 600;"><i class="fa fa-users" style="color: #a855f7; margin-right: 8px;"></i> 订单来源</h2>
                         <div style="width:120px;"></div>
                     </div>
-                    <div id="orderSourceStats" style="margin-bottom:20px;"></div>
+                    <div id="orderSourceStats" style="margin-bottom:24px;"></div>
                     <div id="orderSourceContent"></div>
+                    <div id="orderSourcePagination" class="pagination" style="display:flex;justify-content:center;align-items:center;gap:8px;margin-top:16px;padding:12px;background:rgba(30,41,59,0.5);border-radius:8px;border:1px solid rgba(148,163,184,0.1);"></div>
                 </div>
             `;
             loadOrderSourceData();
         }
-        
+
+        // 订单分布页面（当年按省/市订单数量，分级列表）
+        let salesRegionYear = new Date().getFullYear();
+        let salesRegionData = null;
+        let salesRegionProvincePage = 1;
+        const SALES_REGION_PAGE_SIZE = 5;
+
+        function showSalesRegionPage() {
+            window.scrollTo(0, 0);
+            const toolbar = document.querySelector('.toolbar');
+            if (toolbar) {
+                toolbar.style.display = 'none';
+            }
+            updateStatsBarVisibility(true);
+
+            const currentYear = new Date().getFullYear();
+            let yearOptions = '';
+            for (let y = currentYear + 1; y >= 2024; y--) {
+                yearOptions += `<option value="${y}" ${y === currentYear ? 'selected' : ''}>${y}年</option>`;
+            }
+
+            document.getElementById('articleList').innerHTML = `
+                <div id="salesRegionSection" style="padding: 20px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <label style="font-size:12px;color:#94a3b8;">年份：</label>
+                            <select id="salesRegionYear" onchange="loadSalesRegionData()" style="padding:8px 12px;border:1px solid rgba(148,163,184,0.2);border-radius:6px;background:rgba(30,41,59,0.8);color:#cbd5e1;font-size:12px;">
+                                ${yearOptions}
+                            </select>
+                            <button class="btn btn-secondary" onclick="resetSalesRegionYear()" style="padding:8px 16px;font-size:12px;font-weight:500;"><i class="fa fa-refresh"></i> 重置</button>
+                        </div>
+                        <h2 style="color: #cbd5e1; margin: 0; font-size: 16px; text-align: center; flex: 1; font-weight: 600;"><i class="fa fa-shopping-bag" style="color: #a855f7; margin-right: 8px;"></i> 订单分布</h2>
+                        <div style="width:120px;"></div>
+                    </div>
+
+                    <!-- 总览卡片 -->
+                    <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;">
+                        <div style="flex:1;min-width:150px;background:rgba(30,41,59,0.6);border:1px solid rgba(148,163,184,0.15);border-radius:12px;padding:16px;text-align:center;">
+                            <div style="font-size:12px;color:#94a3b8;">当年总订单数</div>
+                            <div id="srTotalOrders" style="font-size:24px;font-weight:700;color:#a855f7;margin-top:6px;">0</div>
+                        </div>
+                        <div style="flex:1;min-width:150px;background:rgba(30,41,59,0.6);border:1px solid rgba(148,163,184,0.15);border-radius:12px;padding:16px;text-align:center;">
+                            <div style="font-size:12px;color:#94a3b8;">覆盖地区数</div>
+                            <div id="srProvinceCount" style="font-size:24px;font-weight:700;color:#a855f7;margin-top:6px;">0</div>
+                        </div>
+                    </div>
+
+                    <!-- 按省列表 -->
+                    <div style="background:rgba(30,41,59,0.6);border:1px solid rgba(148,163,184,0.15);border-radius:12px;padding:20px;overflow:auto;">
+                        <div style="font-size:14px;font-weight:600;color:#cbd5e1;margin-bottom:14px;">按省分布列表</div>
+                        <div id="srProvinceList"></div>
+                        <div id="salesRegionPagination" class="pagination" style="display:flex;justify-content:center;align-items:center;gap:8px;margin-top:16px;padding:12px;background:rgba(30,41,59,0.5);border-radius:8px;border:1px solid rgba(148,163,184,0.1);"></div>
+                    </div>
+
+                    <!-- 按市详情（省下钻） -->
+                    <div id="srCityDetail" style="margin-top:24px;background:rgba(30,41,59,0.4);border:1px solid rgba(148,163,184,0.1);border-radius:12px;padding:20px;display:none;">
+                        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+                            <span id="srCityDetailTitle" style="font-size:15px;font-weight:600;color:#cbd5e1;">城市分布</span>
+                            <button id="srCityDetailOrdersBtn" class="btn btn-secondary" style="padding:6px 12px;font-size:12px;">查看全省订单</button>
+                            <button class="btn btn-secondary" style="padding:6px 12px;font-size:12px;" onclick="document.getElementById('srCityDetail').style.display='none';"><i class="fa fa-arrow-left"></i> 返回</button>
+                        </div>
+                        <div id="srCityList"></div>
+                    </div>
+                </div>
+            `;
+            loadSalesRegionData();
+        }
+
+        function resetSalesRegionYear() {
+            const yearSelect = document.getElementById('salesRegionYear');
+            if (yearSelect) {
+                yearSelect.value = new Date().getFullYear();
+                loadSalesRegionData();
+            }
+        }
+
+        async function loadSalesRegionData() {
+            const yearSelect = document.getElementById('salesRegionYear');
+            salesRegionYear = yearSelect ? yearSelect.value : new Date().getFullYear();
+
+            try {
+                const response = await fetchWithTimeout(`${API_URL}/kiwi-sales-region-report?year=${salesRegionYear}`, {
+                    headers: getAuthHeaders()
+                });
+                if (!response.ok) throw new Error('加载订单分布失败');
+                salesRegionData = await response.json();
+            } catch (error) {
+                console.error('加载订单分布失败:', error);
+                salesRegionData = { total_quantity: 0, total_orders: 0, provinces: [], pie_data: [] };
+            }
+            renderSalesRegion();
+        }
+
+        function renderSalesRegion() {
+            const d = salesRegionData || {};
+            _$('srTotalOrders').textContent = d.total_orders || 0;
+            _$('srProvinceCount').textContent = (d.provinces || []).length;
+
+            // 按省列表（重置到第一页）
+            salesRegionProvincePage = 1;
+            renderProvinceList(d.provinces || []);
+
+            // 数据刷新后收起旧的市级详情，避免展示过期数据
+            const cityDetail = _$('srCityDetail');
+            if (cityDetail) cityDetail.style.display = 'none';
+        }
+
+        function renderProvinceList(provinces) {
+            const container = document.getElementById('srProvinceList');
+            if (!container) return;
+            const paginationContainer = document.getElementById('salesRegionPagination');
+            if (!provinces || provinces.length === 0) {
+                container.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:20px;">暂无数据</div>';
+                if (paginationContainer) paginationContainer.innerHTML = '';
+                return;
+            }
+
+            const total = provinces.length;
+            const totalPages = Math.ceil(total / SALES_REGION_PAGE_SIZE);
+            if (salesRegionProvincePage < 1) salesRegionProvincePage = 1;
+            if (salesRegionProvincePage > totalPages) salesRegionProvincePage = totalPages;
+            const startIndex = (salesRegionProvincePage - 1) * SALES_REGION_PAGE_SIZE;
+            const pageProvinces = provinces.slice(startIndex, startIndex + SALES_REGION_PAGE_SIZE);
+
+            let html = '<table style="width:100%;border-collapse:collapse;font-size:13px;">';
+            html += `<thead><tr style="color:#94a3b8;border-bottom:1px solid rgba(148,163,184,0.15);">
+                <th style="padding:10px;text-align:left;">地区</th>
+                <th style="padding:10px;text-align:center;">数量</th>
+                <th style="padding:10px;text-align:center;">占比</th>
+                <th style="padding:10px;text-align:center;">订单数</th>
+                <th style="padding:10px;text-align:center;">操作</th>
+            </tr></thead><tbody>`;
+            pageProvinces.forEach(p => {
+                html += `<tr style="border-bottom:1px solid rgba(148,163,184,0.08);">
+                    <td style="padding:10px;color:#e2e8f0;font-weight:500;">${escapeHtml(p.province)}</td>
+                    <td style="padding:10px;text-align:center;color:#22c55e;font-weight:600;">${p.quantity}</td>
+                    <td style="padding:10px;text-align:center;color:#a855f7;font-weight:600;">${p.percentage}%</td>
+                    <td style="padding:10px;text-align:center;color:#94a3b8;">${p.order_count}</td>
+                    <td style="padding:10px;text-align:center;">
+                        <button class="btn btn-secondary" style="padding:4px 10px;font-size:12px;" onclick="showCityDetail('${escapeHtml(p.province)}')">
+                            查看城市 (${p.cities.length})
+                        </button>
+                    </td>
+                </tr>`;
+            });
+            html += '</tbody></table>';
+            container.innerHTML = html;
+
+            if (paginationContainer) {
+                renderPaginationComponent({
+                    containerId: 'salesRegionPagination',
+                    total: total,
+                    currentPage: salesRegionProvincePage,
+                    pageSize: SALES_REGION_PAGE_SIZE,
+                    pageSizeOptions: [SALES_REGION_PAGE_SIZE],
+                    onPageChange: changeSalesRegionProvincePage,
+                    onPageSizeChange: changeSalesRegionProvincePageSize,
+                    itemName: '个地区'
+                });
+            }
+        }
+
+        function changeSalesRegionProvincePage(page) {
+            const d = salesRegionData || {};
+            const provinces = d.provinces || [];
+            const totalPages = Math.ceil(provinces.length / SALES_REGION_PAGE_SIZE);
+            if (page < 1 || page > totalPages) return;
+            salesRegionProvincePage = page;
+            // 翻页后收起旧的市级详情
+            const cityDetail = document.getElementById('srCityDetail');
+            if (cityDetail) cityDetail.style.display = 'none';
+            renderProvinceList(provinces);
+            const list = document.getElementById('srProvinceList');
+            if (list) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function changeSalesRegionProvincePageSize() {
+            // 固定每页 5 条
+            renderProvinceList((salesRegionData || {}).provinces || []);
+        }
+
+        function showCityDetail(provinceName) {
+            const d = salesRegionData || {};
+            const prov = (d.provinces || []).find(p => p.province === provinceName);
+            if (!prov) return;
+            document.getElementById('srCityDetailTitle').textContent = `${provinceName} - 城市分布`;
+            document.getElementById('srCityDetail').style.display = 'block';
+            const ordersBtn = document.getElementById('srCityDetailOrdersBtn');
+            if (ordersBtn) {
+                ordersBtn.onclick = () => showKiwiSales(provinceName, '', salesRegionYear);
+            }
+            const container = document.getElementById('srCityList');
+            let html = '<table style="width:100%;border-collapse:collapse;font-size:13px;">';
+            html += `<thead><tr style="color:#94a3b8;border-bottom:1px solid rgba(148,163,184,0.15);">
+                <th style="padding:10px;text-align:left;">城市</th>
+                <th style="padding:10px;text-align:center;">数量</th>
+                <th style="padding:10px;text-align:center;">占比</th>
+                <th style="padding:10px;text-align:center;">订单数</th>
+            </tr></thead><tbody>`;
+            (prov.cities || []).forEach(c => {
+                const cityName = String(c.city).replace(/'/g, "\\'");
+                const provinceSafe = String(provinceName).replace(/'/g, "\\'");
+                html += `<tr style="border-bottom:1px solid rgba(148,163,184,0.08);">
+                    <td style="padding:10px;color:#e2e8f0;">
+                        <button class="btn btn-secondary" style="padding:4px 10px;font-size:12px;" onclick="showKiwiSales('${provinceSafe}', '${cityName}', '${salesRegionYear}')">
+                            ${escapeHtml(c.city)}
+                        </button>
+                    </td>
+                    <td style="padding:10px;text-align:center;color:#22c55e;font-weight:600;">${c.quantity}</td>
+                    <td style="padding:10px;text-align:center;color:#a855f7;font-weight:600;">${c.percentage}%</td>
+                    <td style="padding:10px;text-align:center;color:#94a3b8;">${c.order_count}</td>
+                </tr>`;
+            });
+            html += '</tbody></table>';
+            container.innerHTML = html;
+
+            // 城市详情位于省份列表下方，主动滚动到可见区域，避免点击后看起来“无反应”
+            const detailPanel = document.getElementById('srCityDetail');
+            if (detailPanel) {
+                detailPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
         async function loadOrderSourceData() {
             const yearSelect = document.getElementById('orderSourceYear');
             orderSourceYear = yearSelect ? yearSelect.value : new Date().getFullYear();
@@ -4071,11 +4324,13 @@ function openProfileModal() {
                 if (!response.ok) throw new Error('加载订单来源数据失败');
                 const data = await response.json();
                 orderSourceData = data.salesperson_summary || {};
+                orderSourcePage = 1;
                 renderOrderSourceStats();
                 renderOrderSourceContent();
             } catch (error) {
                 console.error('加载订单来源数据失败:', error);
                 orderSourceData = {};
+                orderSourcePage = 1;
                 renderOrderSourceStats();
                 renderOrderSourceContent();
             }
@@ -4103,18 +4358,18 @@ function openProfileModal() {
             });
             
             el.innerHTML = `
-                <div style="display:flex;gap:16px;flex-wrap:wrap;">
-                    <div style="flex:1;min-width:140px;background:rgba(168,85,247,0.1);border:1px solid rgba(168,85,247,0.2);border-radius:10px;padding:16px;text-align:center;">
-                        <div style="font-size:24px;font-weight:700;color:#a855f7;">${spKeys.length}</div>
-                        <div style="font-size:12px;color:#94a3b8;margin-top:4px;">来源数</div>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                    <div style="flex:1;min-width:150px;background:rgba(30,41,59,0.6);border:1px solid rgba(148,163,184,0.15);border-radius:12px;padding:16px;text-align:center;">
+                        <div style="font-size:12px;color:#94a3b8;">来源数</div>
+                        <div style="font-size:24px;font-weight:700;color:#a855f7;margin-top:6px;">${spKeys.length}</div>
                     </div>
-                    <div style="flex:1;min-width:140px;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.2);border-radius:10px;padding:16px;text-align:center;">
-                        <div style="font-size:24px;font-weight:700;color:#22c55e;">${totalQuantity}</div>
-                        <div style="font-size:12px;color:#94a3b8;margin-top:4px;">总数量</div>
+                    <div style="flex:1;min-width:150px;background:rgba(30,41,59,0.6);border:1px solid rgba(148,163,184,0.15);border-radius:12px;padding:16px;text-align:center;">
+                        <div style="font-size:12px;color:#94a3b8;">总数量</div>
+                        <div style="font-size:24px;font-weight:700;color:#a855f7;margin-top:6px;">${totalQuantity}</div>
                     </div>
-                    <div style="flex:1;min-width:140px;background:rgba(45,212,191,0.1);border:1px solid rgba(45,212,191,0.2);border-radius:10px;padding:16px;text-align:center;">
-                        <div style="font-size:24px;font-weight:700;color:#2dd4bf;">¥${totalAmount.toFixed(2)}</div>
-                        <div style="font-size:12px;color:#94a3b8;margin-top:4px;">总金额</div>
+                    <div style="flex:1;min-width:150px;background:rgba(30,41,59,0.6);border:1px solid rgba(148,163,184,0.15);border-radius:12px;padding:16px;text-align:center;">
+                        <div style="font-size:12px;color:#94a3b8;">总金额</div>
+                        <div style="font-size:24px;font-weight:700;color:#2dd4bf;margin-top:6px;">¥${totalAmount.toFixed(2)}</div>
                     </div>
                 </div>
             `;
@@ -4123,67 +4378,96 @@ function openProfileModal() {
         function renderOrderSourceContent() {
             const container = document.getElementById('orderSourceContent');
             if (!container) return;
+            const paginationContainer = document.getElementById('orderSourcePagination');
             
             const spKeys = Object.keys(orderSourceData);
             
             if (spKeys.length === 0) {
                 container.innerHTML = `
-                    <div style="background:rgba(30,41,59,0.8);border-radius:12px;border:1px solid rgba(148,163,184,0.1);padding:40px;text-align:center;">
-                        <div style="color:#64748b;font-size:14px;">暂无订单来源数据</div>
+                    <div style="background:rgba(30,41,59,0.6);border:1px solid rgba(148,163,184,0.15);border-radius:12px;padding:20px;">
+                        <div style="font-size:18px;font-weight:600;color:#cbd5e1;margin-bottom:14px;text-align:center;">订单来源</div>
+                        <div style="color:#94a3b8;text-align:center;padding:20px;">暂无订单来源数据</div>
                     </div>
                 `;
+                if (paginationContainer) paginationContainer.innerHTML = '';
                 return;
             }
-            
-            let html = `
-                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;">
-            `;
-            
-            spKeys.forEach(sp => {
-                const spData = orderSourceData[sp];
-                const specKeys = Object.keys(spData.specs || {});
-                
-                let specHtml = '';
-                if (specKeys.length > 0) {
-                    specHtml = `
-                        <div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.1);">
-                            <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">规格明细</div>
-                            <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                    `;
-                    specKeys.forEach(spec => {
-                        const specData = spData.specs[spec];
-                        specHtml += `
-                            <span style="display:inline-block;padding:3px 8px;background:rgba(168,85,247,0.15);border:1px solid rgba(168,85,247,0.25);border-radius:20px;font-size:11px;color:#c4b5fd;">
-                                ${spec}: ${specData.quantity}件 / ¥${specData.amount.toFixed(2)}
-                            </span>
-                        `;
-                    });
-                    specHtml += `</div></div>`;
-                }
-                
-                html += `
-                    <div style="background:linear-gradient(135deg,rgba(168,85,247,0.08) 0%,rgba(59,130,246,0.08) 100%);border:1px solid rgba(168,85,247,0.15);border-radius:12px;padding:16px 18px;transition:all 0.3s ease;" onmouseover="this.style.borderColor='rgba(168,85,247,0.4)';this.style.transform='translateY(-2px)';this.style.boxShadow='0 4px 12px rgba(168,85,247,0.15)'" onmouseout="this.style.borderColor='rgba(168,85,247,0.15)';this.style.transform='translateY(0)';this.style.boxShadow='none'">
-                        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
-                            <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#a855f7,#6366f1);display:flex;align-items:center;justify-content:center;color:white;font-size:14px;font-weight:700;">${escapeHtml(sp).charAt(0)}</div>
-                            <div style="font-size:14px;font-weight:700;color:#e2e8f0;">${escapeHtml(sp)}</div>
-                        </div>
-                        <div style="display:flex;gap:16px;margin-bottom:10px;">
-                            <div style="flex:1;background:rgba(34,197,94,0.1);border-radius:8px;padding:10px;text-align:center;">
-                                <div style="font-size:18px;font-weight:800;color:#22c55e;line-height:1;">${spData.total_quantity}</div>
-                                <div style="font-size:11px;color:#94a3b8;margin-top:4px;">数量</div>
-                            </div>
-                            <div style="flex:1;background:rgba(45,212,191,0.1);border-radius:8px;padding:10px;text-align:center;">
-                                <div style="font-size:18px;font-weight:800;color:#2dd4bf;line-height:1;">¥${spData.total_amount.toFixed(2)}</div>
-                                <div style="font-size:11px;color:#94a3b8;margin-top:4px;">金额</div>
-                            </div>
-                        </div>
-                        ${specHtml}
-                    </div>
-                `;
+
+            // 按数量从高到低排序
+            const sortedSpKeys = spKeys.slice().sort((a, b) => {
+                const qa = (orderSourceData[a].total_quantity || 0);
+                const qb = (orderSourceData[b].total_quantity || 0);
+                if (qb !== qa) return qb - qa;
+                return (orderSourceData[b].total_amount || 0) - (orderSourceData[a].total_amount || 0);
             });
-            
-            html += `</div>`;
+
+            const total = sortedSpKeys.length;
+            const totalPages = Math.ceil(total / ORDER_SOURCE_PAGE_SIZE);
+            if (orderSourcePage < 1) orderSourcePage = 1;
+            if (orderSourcePage > totalPages) orderSourcePage = totalPages;
+            const startIndex = (orderSourcePage - 1) * ORDER_SOURCE_PAGE_SIZE;
+            const pageSpKeys = sortedSpKeys.slice(startIndex, startIndex + ORDER_SOURCE_PAGE_SIZE);
+
+            let html = `
+                <div style="background:rgba(30,41,59,0.6);border:1px solid rgba(148,163,184,0.15);border-radius:12px;padding:20px;overflow:auto;">
+                    <div style="font-size:18px;font-weight:600;color:#cbd5e1;margin-bottom:14px;text-align:center;">订单来源</div>
+                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                        <thead><tr style="color:#94a3b8;border-bottom:1px solid rgba(148,163,184,0.15);">
+                            <th style="padding:10px;text-align:left;">销售人</th>
+                            <th style="padding:10px;text-align:center;">数量</th>
+                            <th style="padding:10px;text-align:center;">5斤装</th>
+                            <th style="padding:10px;text-align:center;">10斤装</th>
+                            <th style="padding:10px;text-align:right;">总金额</th>
+                        </tr></thead>
+                        <tbody>
+            `;
+
+            pageSpKeys.forEach(sp => {
+                const spData = orderSourceData[sp];
+                const qty = spData.total_quantity || 0;
+                const specs = spData.specs || {};
+                const qty5 = (specs['5斤装'] || {}).quantity || 0;
+                const qty10 = (specs['10斤装'] || {}).quantity || 0;
+                const amount = spData.total_amount || 0;
+                html += `<tr style="border-bottom:1px solid rgba(148,163,184,0.08);">
+                    <td style="padding:10px;color:#e2e8f0;font-weight:500;">${escapeHtml(sp)}</td>
+                    <td style="padding:10px;text-align:center;color:#22c55e;font-weight:600;">${qty}</td>
+                    <td style="padding:10px;text-align:center;color:#a855f7;font-weight:600;">${qty5 || '-'}</td>
+                    <td style="padding:10px;text-align:center;color:#06b6d4;font-weight:600;">${qty10 || '-'}</td>
+                    <td style="padding:10px;text-align:right;color:#2dd4bf;font-weight:600;">¥${amount.toFixed(2)}</td>
+                </tr>`;
+            });
+
+            html += `</tbody></table></div>`;
             container.innerHTML = html;
+
+            if (paginationContainer) {
+                renderPaginationComponent({
+                    containerId: 'orderSourcePagination',
+                    total: total,
+                    currentPage: orderSourcePage,
+                    pageSize: ORDER_SOURCE_PAGE_SIZE,
+                    pageSizeOptions: [ORDER_SOURCE_PAGE_SIZE],
+                    onPageChange: changeOrderSourcePage,
+                    onPageSizeChange: changeOrderSourcePageSize,
+                    itemName: '个销售人'
+                });
+            }
+        }
+
+        function changeOrderSourcePage(page) {
+            const total = Object.keys(orderSourceData).length;
+            const totalPages = Math.ceil(total / ORDER_SOURCE_PAGE_SIZE);
+            if (page < 1 || page > totalPages) return;
+            orderSourcePage = page;
+            renderOrderSourceContent();
+            const container = document.getElementById('orderSourceContent');
+            if (container) container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function changeOrderSourcePageSize() {
+            // 固定每页 5 条
+            renderOrderSourceContent();
         }
         
         // 猕猴桃销售报表统计模块

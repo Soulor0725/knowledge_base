@@ -137,6 +137,53 @@ def test_kiwi_sales_import_template_uses_excel_compatible_gbk(import_auth, impor
     assert response.data.decode('gbk').splitlines()[0] == ','.join(EXPORT_HEADERS)
 
 
+@pytest.mark.p0
+def test_region_report_merges_xian_address_formats(import_auth, import_client):
+    client = import_client
+    auth = import_auth
+
+    for address, quantity in (
+        ('陕西省西安市雁塔区科技路1号', 3),
+        ('陕西西安高新区科技路2号', 4),
+        ('西安市未央区科技路3号', 5),
+    ):
+        created = client.post('/api/kiwi-sales', headers=auth, json={
+            'customer_name': '地区测试',
+            'phone': '13800138000',
+            'address': address,
+            'order_date': '2026-08-15',
+            'status': '已发货',
+            'quantity': quantity,
+            'payment_amount': 100,
+        })
+        assert created.status_code == 201
+
+    report = client.get(
+        '/api/kiwi-sales-region-report',
+        headers=auth,
+        query_string={'year': '2026'},
+    )
+    assert report.status_code == 200
+    shaanxi = next(p for p in report.json['provinces'] if p['province'] == '陕西省')
+    xian = next(c for c in shaanxi['cities'] if c['city'] == '西安市')
+    assert xian['quantity'] == 12
+    assert xian['order_count'] == 3
+
+    detail = client.get(
+        '/api/kiwi-sales',
+        headers=auth,
+        query_string={
+            'year': '2026',
+            'province': '陕西省',
+            'city': '西安市',
+            'page': 1,
+            'page_size': 15,
+        },
+    )
+    assert detail.status_code == 200
+    assert detail.json['total'] == 3
+
+
 def test_health_endpoint_reports_current_app_version(import_client):
     from config import APP_VERSION
 

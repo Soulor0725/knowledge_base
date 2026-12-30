@@ -14,6 +14,7 @@
 | POST | `/api/kiwi-sales/batch-delete` | 批量删除 |
 | GET | `/api/kiwi-sales-report` | 报表统计 |
 | GET | `/api/kiwi-order-source` | 订单来源统计 |
+| GET | `/api/kiwi-sales-region-report` | 订单分布（按省/市统计） |
 | GET | `/api/kiwi-sales/export` | 导出 CSV |
 | GET | `/api/kiwi-sales/import-template` | 下载 GBK 编码导入模板 |
 | POST | `/api/kiwi-sales/import` | 导入 CSV 订单 |
@@ -83,6 +84,7 @@ GET /api/kiwi-order-source?year=2026
   "salesperson_summary": {
     "张三": {
       "total_quantity": 50,
+      "order_count": 8,
       "total_amount": 2500.00,
       "specs": {
         "5斤装": {"quantity": 30, "amount": 1500.00},
@@ -91,6 +93,7 @@ GET /api/kiwi-order-source?year=2026
     },
     "李四": {
       "total_quantity": 30,
+      "order_count": 5,
       "total_amount": 1200.00,
       "specs": {
         "5斤装": {"quantity": 20, "amount": 800.00},
@@ -98,6 +101,34 @@ GET /api/kiwi-order-source?year=2026
       }
     }
   }
+}
+```
+
+### 订单分布统计（v2.6.17）
+**请求**
+```
+GET /api/kiwi-sales-region-report?year=2026
+```
+**响应** (200)
+```json
+{
+  "year": "2026",
+  "total_quantity": 124,
+  "total_orders": 124,
+  "provinces": [
+    {
+      "province": "江苏省",
+      "quantity": 25,
+      "order_count": 25,
+      "percentage": 20.16,
+      "cities": [
+        {"city": "南京市", "quantity": 10, "order_count": 10, "percentage": 40.0}
+      ]
+    }
+  ],
+  "pie_data": [
+    {"name": "江苏省", "value": 25, "percentage": 20.16}
+  ]
 }
 ```
 
@@ -123,9 +154,16 @@ GET /api/kiwi-order-source?year=2026
 - 汇总：按规格统计数量和金额
 
 ### 订单来源
-- 按销售人分组统计订单数量和金额
+- 按销售人分组统计订单数量、订单数与金额
 - 支持年份筛选
-- 展示每个销售人的规格明细
+- 返回每个销售人的规格明细（`specs`）及 `order_count`
+- 页面按销售人列表展示：销售人 / 数量 / 5斤装 / 10斤装 / 总金额，分页每页 5 人
+
+### 订单分布（v2.6.17）
+- `GET /api/kiwi-sales-region-report` 按地址解析省/市，汇总当年各省、各城市的 `quantity`（数量）、`order_count`（订单数）与占比
+- 地址解析规则：省全称/简称、直辖市、港澳台优先匹配；无省前缀时通过常见城市反推省份；城市名统一为带「市」后缀（如 `西安市`）
+- 返回 `provinces`（按数量倒序，含嵌套 `cities`）与 `pie_data`；列表按省分页每页 5 条
+- 订单列表支持 `province`/`city` 筛选用于下钻查看该省/市订单
 
 ### 导出
 - CSV 格式（GBK 编码，支持 Excel 打开）
@@ -151,6 +189,9 @@ GET /api/kiwi-order-source?year=2026
 | customer | string | 客户名模糊搜索 |
 | phone | string | 电话模糊搜索 |
 | tracking | string | 运单号模糊搜索 |
+| address | string | 地址模糊搜索（v2.6.17） |
+| province | string | 省筛选（与订单分布解析规则一致，v2.6.17） |
+| city | string | 市筛选（v2.6.17） |
 | year | string | 年份筛选 |
 | status | string | 状态筛选（未发货/已发货） |
 
@@ -162,6 +203,11 @@ GET /api/kiwi-order-source?year=2026
 | year | string | 年份筛选 |
 
 ### GET /api/kiwi-order-source
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| year | string | 年份筛选 |
+
+### GET /api/kiwi-sales-region-report
 | 参数 | 类型 | 说明 |
 |------|------|------|
 | year | string | 年份筛选 |

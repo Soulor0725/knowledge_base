@@ -3,7 +3,7 @@ import os
 import threading
 
 # ── 应用版本（单一来源：/api/health、/metrics 与页面徽标共用）──
-APP_VERSION = '2.6.16'
+APP_VERSION = '2.6.17'
 
 # ── 登录频率限制 ──
 MAX_LOGIN_ATTEMPT_ENTRIES = 10000
