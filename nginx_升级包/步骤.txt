@@ -1,0 +1,210 @@
+Nginx 1.30.4 升级与探活模块操作手册
+========================================
+生成日期：2026-10-20
+文件位置：E:\trae_projects\knowledge_base\nginx_升级包\
+
+
+一、目录内容
+-----------
+
+  nginx-1.30.4.tar.gz                          Nginx 主程序源码（约 1.3 MB）
+  nginx_upstream_check_module-master.zip       探活模块源码（约 175 KB）
+  ngx_http_proxy_connect_module-master.zip     HTTP CONNECT 反代模块（约 59 KB，可选）
+
+
+二、探活模块补丁选择（关键）
+--------------------------
+
+模块包内带有针对不同 Nginx 版本的补丁，本次升级 1.30.4 使用：
+
+  check_1.30.4+.patch   ← 本次必须用这个（专门适配 1.30.4）
+
+补丁列表参考：
+  check.patch              1.0.14+
+  check_1.2.1.patch        1.2.1 / 1.3.0
+  check_1.2.2+.patch       1.2.2+ / 1.3.1+（含 least_conn）
+  check_1.2.6+.patch       1.2.6+ / 1.3.9+
+  check_1.5.12+.patch      1.5.12+
+  check_1.7.2+.patch       1.7.2+
+  check_1.7.5+.patch       1.7.5+
+  check_1.9.2+.patch       1.9.2+
+  check_1.11.1+.patch      1.11.1+
+  check_1.11.5+.patch      1.11.5+
+  check_1.12.1+.patch      1.12.1+
+  check_1.14.0+.patch      1.14.0+
+  check_1.16.1+.patch      1.16.1+
+  check_1.20.1+.patch      1.20.1+
+  check_1.30.4+.patch      1.30.4+ ★ 本次用
+
+
+三、完整升级步骤（Linux 服务器执行）
+-----------------------------------
+
+步骤 0：上传文件到服务器
+  scp nginx-1.30.4.tar.gz                          user@server:/usr/local/src/
+  scp nginx_upstream_check_module-master.zip       user@server:/usr/local/src/
+  scp ngx_http_proxy_connect_module-master.zip     user@server:/usr/local/src/
+
+步骤 1：解压源码
+  cd /usr/local/src
+  tar -zxvf nginx-1.30.4.tar.gz
+  unzip nginx_upstream_check_module-master.zip
+  # 可选：解压反代模块
+  # unzip ngx_http_proxy_connect_module-master.zip
+
+步骤 2：记录当前 Nginx 编译参数（避免丢失模块）
+  nginx -V 2>&1
+  # 把 --with-*、--add-module=* 参数完整记录下来
+
+步骤 3：安装编译依赖
+  # CentOS / RHEL
+  yum install -y gcc gcc-c++ make pcre pcre-devel zlib zlib-devel \
+                  openssl openssl-devel libxslt libxslt-devel \
+                  gd gd-devel patch
+
+  # Ubuntu / Debian
+  apt install -y build-essential libpcre3-dev libz-dev libssl-dev \
+                 libxslt1-dev libgd-dev patch
+
+步骤 4：应用探活模块补丁（1.30.4 专用）
+  cd /usr/local/src/nginx-1.30.4
+  patch -p1 < /usr/local/src/nginx_upstream_check_module-master/check_1.30.4+.patch
+
+  # 验证补丁已应用
+  grep -r "ngx_http_upstream_check_module" src/ | head -3
+
+步骤 5（可选）：应用 CONNECT 反代补丁
+  # 如果需要 HTTP CONNECT 正向代理功能
+  cd /usr/local/src/nginx-1.30.4
+  patch -p1 < /usr/local/src/ngx_http_proxy_connect_module-master/patch/proxy_connect_rewrite_102101.patch
+
+步骤 6：configure（关键：不要漏掉 --add-module）
+  cd /usr/local/src/nginx-1.30.4
+  ./configure \
+    --prefix=/usr/local/nginx \
+    --with-http_stub_status_module \
+    --with-http_v2_module \
+    --with-http_ssl_module \
+    --with-http_dav_module \
+    --with-http_realip_module \
+    --with-http_gzip_static_module \
+    --add-module=/usr/local/src/nginx_upstream_check_module-master \
+    --add-module=/usr/local/src/ngx_http_proxy_connect_module-master
+
+  # ⚠ 务必把步骤 2 记录的原有模块也全部带上，否则线上功能会丢失！
+
+步骤 7：编译（不加 make install）
+  make -j$(nproc)
+
+步骤 8：备份并替换二进制
+  systemctl stop nginx
+  cp /usr/local/nginx/sbin/nginx  /usr/local/nginx/sbin/nginx.bak.$(date +%Y%m%d)
+  cp objs/nginx /usr/local/nginx/sbin/nginx
+  systemctl start nginx
+  nginx -t
+
+  # ⚠ 绝对不要执行 make install！它会覆盖 conf 目录，冲掉线上配置！
+
+
+四、探活配置示例
+---------------
+
+  upstream backend {
+      least_conn;
+      keepalive 32;
+
+      server 10.0.0.11:8080 max_fails=3 fail_timeout=30s;
+      server 10.0.0.12:8080 max_fails=3 fail_timeout=30s;
+      server 10.0.0.13:8080 max_fails=3 fail_timeout=30s;
+
+      # 主动健康检查
+      check interval=5000 rise=2 fall=3 timeout=3000 type=tcp;
+
+      # 或 HTTP 业务探测：
+      # check interval=3000 rise=2 fall=2 timeout=2000 type=http;
+      # check_http_send "HEAD /health HTTP/1.0\r\n\r\n";
+      # check_http_expect_alive http_2xx http_3xx;
+
+      check_status;
+  }
+
+  server {
+      listen 80;
+      server_name app.example.com;
+
+      location / {
+          proxy_pass http://backend;
+      }
+
+      location /check_status {
+          check_status;
+          access_log off;
+          allow 127.0.0.1;
+          allow 10.0.0.0/8;
+          deny all;
+      }
+
+      location /stub_status {
+          stub_status;
+          access_log off;
+          allow 127.0.0.1;
+          deny all;
+      }
+  }
+
+
+五、验证
+-------
+
+  # 1. 检查模块是否编译进去
+  nginx -V 2>&1 | grep upstream_check_module
+
+  # 2. 查看探活状态页
+  curl http://127.0.0.1/check_status
+
+  # 3. 查看连接统计
+  curl http://127.0.0.1/stub_status
+
+  # 4. 配置语法校验
+  nginx -t
+
+
+六、回滚方案
+-----------
+
+万一出问题，直接恢复备份的二进制即可，配置和模块不受影响：
+
+  systemctl stop nginx
+  cp /usr/local/nginx/sbin/nginx.bak.YYYYMMDD /usr/local/nginx/sbin/nginx
+  systemctl start nginx
+
+
+七、常见问题
+-----------
+
+  Q1: nginx -t 报 unknown directive "check"
+  A1: 模块没编译进去。检查步骤 6 里 --add-module 的路径是否正确，
+      以及步骤 4 补丁是否成功应用。
+
+  Q2: patch 报 "malformed patch" 或 "already applied"
+  A2: 补丁版本不对。确认 nginx 是 1.30.4，用 check_1.30.4+.patch。
+      如果已经 apply 过，用 patch -R -p1 < ... 反向撤销。
+
+  Q3: patch 后编译报错
+  A3: 先 git diff 看改了哪些文件，一般是缺少依赖包，补上 openssl-devel
+      或 pcre-devel 再试。
+
+  Q4: 编译完成后访问 /check_status 是 404
+  A4: 必须单独写一个 location 块放 check_status 指令，不能和其他
+      proxy_pass 共用。
+
+  Q5: 只有一台 worker 显示探活结果
+  A5: 在 http 块加一行 check_shm_size 1m; 让多 worker 共享状态。
+
+
+八、参考资料
+-----------
+
+  探活模块仓库： https://github.com/yaoweibin/nginx_upstream_check_module
+  反代模块仓库： https://github.com/chobits/ngx_http_proxy_connect_module
+  Nginx 官方下载： https://nginx.org/download/

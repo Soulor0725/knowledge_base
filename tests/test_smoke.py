@@ -120,6 +120,25 @@ class TestExpensesSmoke:
         assert response.json()['count'] == 2
         assert response.json()['total'] == 17.34
 
+    def test_expense_month_summary(self, auth, client):
+        records = [
+            ('2026-12-01', 12.34),
+            ('2026-12-30', 5.0),
+            ('2026-11-30', 100.0),
+        ]
+        for date, amount in records:
+            response = client.post(f'{BASE}/expenses', headers=auth, json={
+                'category': '交通', 'amount': amount, 'date': date
+            })
+            assert response.status_code == 201, response.text
+
+        response = client.get(
+            f'{BASE}/expenses/stats', headers=auth, params={'month': '2026-12'}
+        )
+        assert response.status_code == 200
+        assert response.json()['grand_total'] == 17.34
+        assert response.json()['total_count'] == 2
+
     def test_expense_stats_across_year_boundary(self, auth, client):
         records = [
             ('2026-11-30', 100.0),
