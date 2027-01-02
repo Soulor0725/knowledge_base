@@ -3,21 +3,62 @@ import re
 import os
 import io
 import csv
+import uuid
 import sqlite3
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
 from werkzeug.utils import secure_filename
 from flask import request, jsonify, g, Response
 from routes import articles_bp
 from config import ALLOWED_EXTENSIONS, ALLOWED_MIME_TYPES, UPLOAD_FOLDER
 from db import get_db
-from utils import safe_get_json, safe_commit, clamp_pagination, sanitize_csv_field
+from utils import (safe_get_json, safe_commit, clamp_pagination, sanitize_csv_field,
+                   parse_text_field, encode_gbk, attachment_content_disposition)
 from auth_utils import login_required
 from cache import (get_cached, set_cached, invalidate_stats, invalidate_tags,
                    _stats_cache, _stats_cache_time, _tags_cache, _tags_cache_time,
                    CACHE_EXPIRED)
 
 logger = logging.getLogger(__name__)
+
+_COLOR_RE = re.compile(r'^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$')
+
+
+def _parse_flag(value, label):
+    if value is None or value == '':
+        return 0, None
+    if isinstance(value, bool):
+        return int(value), None
+    if isinstance(value, int) and value in (0, 1):
+        return value, None
+    if isinstance(value, str) and value.strip().lower() in ('0', '1', 'true', 'false'):
+        return (1 if value.strip().lower() in ('1', 'true') else 0), None
+    return None, (jsonify({'error': f'{label}取值不合法'}), 400)
+
+
+def _ensure_unclassified_category(cursor, color='#64748b'):
+    """确保「未分类」分类存在，供默认分类/删除分类回退使用。"""
+    cursor.execute(
+        "SELECT 1 FROM categories WHERE (user_id = ? OR user_id = 0) AND name = '未分类' LIMIT 1",
+        (g.user_id,))
+    if cursor.fetchone():
+        return
+    cursor.execute(
+        "INSERT OR IGNORE INTO categories (name, color, user_id) VALUES ('未分类', ?, 0)",
+        (color,))
+
+
+def _parse_summary_year(label='年份'):
+    raw = request.args.get('year')
+    if raw is None or not str(raw).strip():
+        return datetime.now().year, None
+    text = str(raw).strip()
+    if not text.isdigit():
+        return None, (jsonify({'error': f'{label}参数不合法'}), 400)
+    year = int(text)
+    if not (2000 <= year <= 2100):
+        return None, (jsonify({'error': f'{label}参数不合法'}), 400)
+    return year, None
 
 
 @articles_bp.route('/articles', methods=['GET'])
@@ -155,9 +196,28 @@ def create_article():
         return err
     title = data.get('title')
     content = data.get('content')
+    if title is None:
+        title = ''
+    if content is None:
+        content = ''
+    if not isinstance(title, str) or not isinstance(content, str):
+        return jsonify({'error': '标题或内容格式不正确'}), 400
     category = data.get('category', '未分类')
+    if category is None:
+        category = '未分类'
+    if not isinstance(category, str):
+        return jsonify({'error': '分类格式不正确'}), 400
+    category = category.strip() or '未分类'
+    if len(category) > 50:
+        return jsonify({'error': '分类名称不能超过50个字符'}), 400
     tags = data.get('tags', '')
-    is_draft = data.get('is_draft', 0)
+    if tags is None:
+        tags = ''
+    if not isinstance(tags, str):
+        return jsonify({'error': '标签格式不正确'}), 400
+    is_draft, flag_err = _parse_flag(data.get('is_draft', 0), '草稿标识')
+    if flag_err:
+        return flag_err
 
     if not is_draft:
         if not title:
@@ -176,10 +236,12 @@ def create_article():
     cursor = db.cursor()
     cursor.execute('SELECT name FROM categories WHERE (user_id = ? OR user_id = 0) AND name = ?', (g.user_id, category))
     if not cursor.fetchone():
-        return jsonify({'error': f'分类不存在: {category}'}), 400
-    cursor = db.cursor()
+        if category == '未分类':
+            _ensure_unclassified_category(cursor)
+        else:
+            return jsonify({'error': f'分类不存在: {category}'}), 400
     cursor.execute('INSERT INTO articles (title, content, category, tags, is_draft, user_id) VALUES (?, ?, ?, ?, ?, ?)',
-                  (title, content, category, tags, int(is_draft), g.user_id))
+                  (title, content, category, tags, is_draft, g.user_id))
     article_id = cursor.lastrowid
     err = safe_commit(db)
     if err:
@@ -201,36 +263,59 @@ def update_article(article_id):
     if not cursor.fetchone():
         return jsonify({'error': '文章不存在'}), 404
 
-    if 'title' in data and data['title'] and len(data['title']) > 200:
-        return jsonify({'error': '标题不能超过200个字符'}), 400
-    if 'content' in data and data['content'] and len(data['content']) > 65535:
-        return jsonify({'error': '内容不能超过65535个字符'}), 400
-    if 'tags' in data and data['tags'] and len(data['tags']) > 500:
-        return jsonify({'error': '标签不能超过500个字符'}), 400
+    if 'title' in data:
+        title, field_err = parse_text_field(data, 'title', '标题', max_len=200, strip=False)
+        if field_err:
+            return field_err
+    if 'content' in data:
+        content, field_err = parse_text_field(data, 'content', '内容', max_len=65535, strip=False)
+        if field_err:
+            return field_err
+    if 'tags' in data:
+        tags, field_err = parse_text_field(data, 'tags', '标签', max_len=500, strip=False)
+        if field_err:
+            return field_err
+    if 'category' in data:
+        category, field_err = parse_text_field(data, 'category', '分类', max_len=50)
+        if field_err:
+            return field_err
+        category = category or '未分类'
+        cursor.execute('SELECT name FROM categories WHERE (user_id = ? OR user_id = 0) AND name = ?',
+                       (g.user_id, category))
+        if not cursor.fetchone():
+            if category == '未分类':
+                _ensure_unclassified_category(cursor)
+            else:
+                return jsonify({'error': f'分类不存在: {category}'}), 400
 
     updates = []
     params = []
     if 'title' in data:
         updates.append('title = ?')
-        params.append(data['title'])
+        params.append(title)
     if 'content' in data:
         updates.append('content = ?')
-        params.append(data['content'])
+        params.append(content)
     if 'category' in data:
         updates.append('category = ?')
-        params.append(data['category'])
+        params.append(category)
     if 'tags' in data:
         updates.append('tags = ?')
-        params.append(data['tags'])
+        params.append(tags)
     if 'is_favorite' in data:
+        is_favorite, flag_err = _parse_flag(data['is_favorite'], '收藏标识')
+        if flag_err:
+            return flag_err
         updates.append('is_favorite = ?')
-        params.append(int(data['is_favorite']))
+        params.append(is_favorite)
     if 'is_draft' in data:
+        is_draft, flag_err = _parse_flag(data['is_draft'], '草稿标识')
+        if flag_err:
+            return flag_err
         updates.append('is_draft = ?')
-        params.append(int(data['is_draft']))
+        params.append(is_draft)
 
-    updates.append('updated_at = ?')
-    params.append(datetime.now(timezone.utc))
+    updates.append('updated_at = CURRENT_TIMESTAMP')
     params.append(article_id)
     params.append(g.user_id)
 
@@ -309,12 +394,15 @@ def create_category():
     data, err = safe_get_json()
     if err:
         return err
-    name = data.get('name', '').strip()
+    name, field_err = parse_text_field(data, 'name', '分类名称', max_len=50, required=True)
+    if field_err:
+        return field_err
     color = data.get('color', '#667eea')
-    if not name:
-        return jsonify({'error': '分类名称不能为空'}), 400
-    if len(name) > 50:
-        return jsonify({'error': '分类名称不能超过50个字符'}), 400
+    if color is None or (isinstance(color, str) and not color.strip()):
+        color = '#667eea'
+    if not isinstance(color, str) or not _COLOR_RE.fullmatch(color.strip()):
+        return jsonify({'error': '分类颜色格式不正确'}), 400
+    color = color.strip()
     if re.search(r'[<>"\'&]', name):
         return jsonify({'error': '分类名称不能包含特殊字符'}), 400
     db = get_db()
@@ -343,6 +431,7 @@ def delete_category(category_id):
     try:
         cursor.execute('DELETE FROM categories WHERE id = ? AND user_id = ?', (category_id, g.user_id))
         cursor.execute("UPDATE articles SET category = '未分类' WHERE category = ? AND user_id = ?", (cat_name, g.user_id))
+        _ensure_unclassified_category(cursor)
         err = safe_commit(db)
         if err:
             return err
@@ -364,7 +453,7 @@ def get_stats():
     cursor = get_db().execute('''
         SELECT
             COUNT(*) AS total_articles,
-            SUM(CASE WHEN is_favorite = 1 THEN 1 ELSE 0 END) AS favorites,
+            COALESCE(SUM(CASE WHEN is_favorite = 1 THEN 1 ELSE 0 END), 0) AS favorites,
             COALESCE(SUM(views), 0) AS total_views,
             COUNT(DISTINCT category) AS categories_used
         FROM articles WHERE user_id = ?
@@ -413,7 +502,9 @@ def upload_file():
         return jsonify({'error': '没有选择文件'}), 400
     if not (file and '.' in file.filename and file.filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS):
         return jsonify({'error': '不支持的文件类型'}), 400
-    if file.content_type not in ALLOWED_MIME_TYPES:
+    ext = file.filename.rsplit('.', 1)[1].lower()
+    mime = (file.content_type or '').split(';')[0].strip().lower()
+    if mime not in ALLOWED_MIME_TYPES:
         return jsonify({'error': '文件内容类型不合法'}), 400
     file.seek(0, os.SEEK_END)
     if file.tell() == 0:
@@ -427,9 +518,12 @@ def upload_file():
         pass
     else:
         return jsonify({'error': '文件类型校验失败'}), 400
-    filename = secure_filename(file.filename)
+    base_name = file.filename.rsplit('.', 1)[0]
+    safe_stem = (secure_filename(base_name) or 'image')[:40]
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-    filename = f"{timestamp}_{filename}"
+    # 中文文件名经 secure_filename 后可能为空/丢失扩展名，这里显式保留扩展名并加入随机后缀防冲突
+    filename = f"{timestamp}_{uuid.uuid4().hex[:8]}_{safe_stem}.{ext}"
+    os.makedirs(UPLOAD_FOLDER, exist_ok=True)
     filepath = os.path.join(UPLOAD_FOLDER, filename)
     file.save(filepath)
     url = f"/static/uploads/{filename}"
@@ -510,10 +604,17 @@ def _collect_monthly_daily(year, month):
 def _parse_summary_args():
     """解析并校验 year/month 查询参数，返回 (year, month) 或 (None, 错误响应)。"""
     now = datetime.now()
-    year = request.args.get('year', now.year, type=int)
-    month = request.args.get('month', now.month, type=int)
-    if not (2000 <= year <= 2100) or not (1 <= month <= 12):
-        return None, (jsonify({'error': '年月参数不合法'}), 400)
+    year, err = _parse_summary_year()
+    if err:
+        return None, err
+    raw_month = request.args.get('month')
+    if raw_month is None or not str(raw_month).strip():
+        month = now.month
+    else:
+        text = str(raw_month).strip()
+        if not text.isdigit() or not (1 <= int(text) <= 12):
+            return None, (jsonify({'error': '年月参数不合法'}), 400)
+        month = int(text)
     return (year, month), None
 
 
@@ -565,9 +666,10 @@ def export_monthly_summary():
                 ])
 
         safe_filename = f"monthly_summary_{year}{month:02d}.csv"
-        csv_bytes = output.getvalue().encode('gbk')
+        csv_bytes = encode_gbk(output.getvalue())
         response = Response(csv_bytes, mimetype='text/csv;charset=gbk')
-        response.headers['Content-Disposition'] = f"attachment; filename=\"{safe_filename}\""
+        response.headers['Content-Disposition'] = attachment_content_disposition(
+            safe_filename, fallback=safe_filename)
         return response
     except Exception as e:
         logger.warning('export_monthly_summary failed: %s', e)
@@ -578,9 +680,9 @@ def export_monthly_summary():
 @login_required
 def yearly_summary():
     """按年汇总工作日报所做事项。"""
-    year = request.args.get('year', datetime.now().year, type=int)
-    if not (2000 <= year <= 2100):
-        return jsonify({'error': '年份参数不合法'}), 400
+    year, err = _parse_summary_year()
+    if err:
+        return err
 
     months = []
     all_daily = []
@@ -608,9 +710,9 @@ def yearly_summary():
 @login_required
 def export_yearly_summary():
     """按年导出工作日报所做事项为 GBK CSV。"""
-    year = request.args.get('year', datetime.now().year, type=int)
-    if not (2000 <= year <= 2100):
-        return jsonify({'error': '年份参数不合法'}), 400
+    year, err = _parse_summary_year()
+    if err:
+        return err
 
     daily = []
     for month in range(1, 13):
@@ -635,9 +737,11 @@ def export_yearly_summary():
                     sanitize_csv_field(it['text'] or ''),
                 ])
 
-        csv_bytes = output.getvalue().encode('gbk')
+        safe_filename = f'yearly_summary_{year}.csv'
+        csv_bytes = encode_gbk(output.getvalue())
         response = Response(csv_bytes, mimetype='text/csv;charset=gbk')
-        response.headers['Content-Disposition'] = f'attachment; filename="yearly_summary_{year}.csv"'
+        response.headers['Content-Disposition'] = attachment_content_disposition(
+            safe_filename, fallback=safe_filename)
         return response
     except Exception as e:
         logger.warning('export_yearly_summary failed: %s', e)

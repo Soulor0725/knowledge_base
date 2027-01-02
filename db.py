@@ -1,9 +1,54 @@
 """数据库管理模块"""
+import atexit
 import sqlite3
+import threading
 import time
 import sys
 from flask import g
 from config import DATABASE
+
+# 保持一个常驻只读连接，避免每次请求关闭最后一个 WAL 连接触发昂贵的 checkpoint/重建
+_wal_keeper_lock = threading.Lock()
+_wal_keeper_conn = None
+_wal_keeper_path = None
+
+
+def _close_wal_keeper():
+    global _wal_keeper_conn, _wal_keeper_path
+    conn = _wal_keeper_conn
+    _wal_keeper_conn = None
+    _wal_keeper_path = None
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def close_db_keeper():
+    """关闭常驻 WAL 连接（测试环境切换数据库或进程退出时调用）。"""
+    with _wal_keeper_lock:
+        _close_wal_keeper()
+
+
+def _ensure_wal_keeper():
+    global _wal_keeper_conn, _wal_keeper_path
+    current = DATABASE
+    with _wal_keeper_lock:
+        if _wal_keeper_conn is not None and _wal_keeper_path == current:
+            return
+        _close_wal_keeper()
+        try:
+            conn = sqlite3.connect(current, check_same_thread=False, isolation_level=None)
+            conn.execute('PRAGMA journal_mode = WAL')
+            conn.execute('PRAGMA synchronous = NORMAL')
+            _wal_keeper_conn = conn
+            _wal_keeper_path = current
+        except sqlite3.Error:
+            _close_wal_keeper()
+
+
+atexit.register(close_db_keeper)
 
 
 def _get_db_metrics():
@@ -90,10 +135,10 @@ class MonitoredConnection:
 def get_db():
     """获取数据库连接"""
     if 'db' not in g:
+        _ensure_wal_keeper()
         raw_conn = sqlite3.connect(DATABASE, check_same_thread=False)
         raw_conn.row_factory = sqlite3.Row
         raw_conn.execute("PRAGMA foreign_keys = ON")
-        raw_conn.execute("PRAGMA journal_mode = WAL")
         raw_conn.execute("PRAGMA busy_timeout = 5000")
         raw_conn.execute("PRAGMA wal_autocheckpoint = 500")
         raw_conn.execute("PRAGMA synchronous = NORMAL")
@@ -247,6 +292,146 @@ def init_db():
             )
         ''')
 
+        # 迁移：记账表增加收支类型（expense 支出 / income 收入），旧记录默认按支出处理
+        cursor.execute("PRAGMA table_info(expenses)")
+        expense_columns = [col[1] for col in cursor.fetchall()]
+        if 'type' not in expense_columns:
+            cursor.execute("ALTER TABLE expenses ADD COLUMN type TEXT DEFAULT 'expense'")
+
+        # 创建待办表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS todos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                priority TEXT DEFAULT 'medium',
+                status TEXT DEFAULT 'pending',
+                due_date TEXT DEFAULT NULL,
+                completed_at TEXT DEFAULT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users (id)
+            )
+        ''')
+
+        # 创建预算表（category 为空字符串表示月度总预算）
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS budgets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                month TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT '',
+                amount REAL NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(user_id, month, category),
+                FOREIGN KEY (user_id) REFERENCES users (id)
+            )
+        ''')
+
+        # 创建项目与阶段表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS projects (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                code TEXT DEFAULT '',
+                description TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users (id)
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS project_stages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                project_id INTEGER NOT NULL,
+                stage_key TEXT NOT NULL,
+                stage_name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL,
+                actual_start_at TEXT DEFAULT NULL,
+                actual_end_at TEXT DEFAULT NULL,
+                case_count INTEGER NOT NULL DEFAULT 0 CHECK (case_count >= 0),
+                remark TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(user_id, project_id, stage_key),
+                CHECK (actual_end_at IS NULL OR
+                       (actual_start_at IS NOT NULL AND actual_end_at >= actual_start_at)),
+                FOREIGN KEY (user_id) REFERENCES users (id),
+                FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE
+            )
+        ''')
+        cursor.execute("PRAGMA table_info(project_stages)")
+        project_stage_columns = [column[1] for column in cursor.fetchall()]
+        if 'script_count' not in project_stage_columns:
+            cursor.execute(
+                'ALTER TABLE project_stages ADD COLUMN script_count INTEGER NOT NULL DEFAULT 0')
+        if 'bug_count' not in project_stage_columns:
+            cursor.execute(
+                'ALTER TABLE project_stages ADD COLUMN bug_count INTEGER NOT NULL DEFAULT 0')
+        cursor.execute("PRAGMA table_info(todos)")
+        todo_columns = [column[1] for column in cursor.fetchall()]
+        if 'project_id' not in todo_columns:
+            cursor.execute('ALTER TABLE todos ADD COLUMN project_id INTEGER DEFAULT NULL')
+        if 'project_stage_key' not in todo_columns:
+            cursor.execute(
+                'ALTER TABLE todos ADD COLUMN project_stage_key TEXT DEFAULT NULL')
+
+        # 创建定期存款表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS deposits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                bank_name TEXT NOT NULL DEFAULT '',
+                account_name TEXT DEFAULT '',
+                principal REAL NOT NULL DEFAULT 0,
+                interest_rate REAL DEFAULT 0,
+                start_date TEXT NOT NULL,
+                maturity_date TEXT NOT NULL,
+                term_months INTEGER DEFAULT 0,
+                auto_renew INTEGER DEFAULT 0,
+                remind_days INTEGER DEFAULT 7,
+                status TEXT DEFAULT 'active',
+                remark TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                withdrawn_at TEXT DEFAULT NULL,
+                FOREIGN KEY (user_id) REFERENCES users (id)
+            )
+        ''')
+
+        # 创建系统通知表（站内提醒）
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                type TEXT NOT NULL,
+                ref_id INTEGER,
+                dedupe_key TEXT NOT NULL,
+                title TEXT NOT NULL,
+                content TEXT DEFAULT '',
+                due_date TEXT,
+                level TEXT DEFAULT 'info',
+                is_read INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(user_id, dedupe_key)
+            )
+        ''')
+
+        # 创建备忘模块访问密码表
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS deposit_security (
+                user_id INTEGER PRIMARY KEY,
+                password_hash TEXT NOT NULL,
+                token_version INTEGER DEFAULT 1,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users (id)
+            )
+        ''')
+
         # 建索引（放在所有 CREATE TABLE 之后）
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_articles_user_id ON articles(user_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_articles_updated_at ON articles(updated_at)")
@@ -260,6 +445,17 @@ def init_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_expenses_user_date_cat ON expenses(user_id, date)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_expenses_user_yearmonth ON expenses(user_id, substr(date, 1, 7))")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_expenses_user_month ON expenses(user_id, substr(date, 6, 2))")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_expenses_user_type_date ON expenses(user_id, type, date)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_todos_user_status_due ON todos(user_id, status, due_date, id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_todos_user_project_stage ON todos(user_id, project_id, project_stage_key)")
+        cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_budgets_user_month_category ON budgets(user_id, month, category)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_projects_user_updated ON projects(user_id, updated_at DESC)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_project_stages_user_project_order ON project_stages(user_id, project_id, sort_order)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_project_stages_user_archive ON project_stages(user_id, stage_key, actual_end_at)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_deposits_user_maturity ON deposits(user_id, maturity_date)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_deposits_user_status ON deposits(user_id, status)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read, id DESC)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_notifications_user_type_ref ON notifications(user_id, type, ref_id)")
 
         # 检查是否已有分类，如果没有则插入默认分类
         cursor.execute('SELECT COUNT(*) FROM categories')

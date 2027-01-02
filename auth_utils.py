@@ -16,6 +16,20 @@ def generate_token(user_id, token_version=0):
     return jwt.encode(payload, current_app.config['SECRET_KEY'], algorithm='HS256')
 
 
+def generate_deposit_token(user_id, module_version=0, minutes=None):
+    """生成备忘模块解锁令牌（仅用于模块访问，不可当作登录 token）"""
+    if minutes is None:
+        from config import DEPOSIT_UNLOCK_MINUTES
+        minutes = DEPOSIT_UNLOCK_MINUTES
+    payload = {
+        'user_id': user_id,
+        'scope': 'deposit_unlock',
+        'mver': module_version,
+        'exp': datetime.now(timezone.utc) + timedelta(minutes=minutes)
+    }
+    return jwt.encode(payload, current_app.config['SECRET_KEY'], algorithm='HS256')
+
+
 def decode_token(token):
     """解码JWT token，返回 payload 或 None（不抛出异常）"""
     try:
@@ -40,9 +54,16 @@ def login_required(f):
         if not token:
             return jsonify({'error': '未提供认证token'}), 401
 
-        token = token.replace('Bearer ', '')
+        token = token.strip()
+        if token.lower().startswith('bearer '):
+            token = token[7:].strip()
+        if not token:
+            return jsonify({'error': '无效或过期的token'}), 401
         payload = decode_token(token)
         if not payload:
+            return jsonify({'error': '无效或过期的token'}), 401
+        # 模块解锁令牌只能用于解锁模块，不能冒充登录 token
+        if payload.get('scope'):
             return jsonify({'error': '无效或过期的token'}), 401
 
         user_id = payload.get('user_id')

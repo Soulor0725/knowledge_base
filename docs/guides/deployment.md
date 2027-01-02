@@ -98,7 +98,7 @@ find backups/ -name "*.db" -mtime +7 -delete
 
 ```bash
 curl http://localhost:5001/api/health
-# 返回 {"status": "ok", "db": "connected", "version": "2.6.17"}
+# 返回 {"status": "ok", "db": "connected", "version": "2.8.0"}
 ```
 
 ### 日志查看

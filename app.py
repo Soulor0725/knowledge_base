@@ -108,8 +108,11 @@ def create_app(test_config=None):
             response.headers['Cache-Control'] = 'public, max-age=86400'
         elif request.path.startswith('/api/stats') or request.path.startswith('/api/tags'):
             response.headers['Cache-Control'] = 'private, max-age=60'
+        elif request.path.startswith('/api/'):
+            response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'DENY'
+        response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
         return response
 
     @app.before_request
@@ -175,15 +178,27 @@ def create_app(test_config=None):
 
     @app.route('/metrics')
     def metrics():
-        """Prometheus 指标端点"""
+        """Prometheus 指标端点（可选 METRICS_TOKEN 环境变量启用令牌保护）"""
+        import hmac
+        expected = os.environ.get('METRICS_TOKEN', '').strip()
+        if expected:
+            header = request.headers.get('Authorization', '').strip()
+            supplied = header[7:].strip() if header.lower().startswith('bearer ') else header
+            if not hmac.compare_digest(supplied, expected):
+                return jsonify({'error': '未授权'}), 401
         return Response(generate_latest(), mimetype=CONTENT_TYPE_LATEST)
 
     # 注册蓝图
-    from routes import auth_bp, articles_bp, kiwi_sales_bp, expenses_bp
+    from routes import (auth_bp, articles_bp, kiwi_sales_bp, expenses_bp,
+                        deposits_bp, todos_bp, budgets_bp, projects_bp)
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
     app.register_blueprint(articles_bp, url_prefix='/api')
     app.register_blueprint(kiwi_sales_bp, url_prefix='/api')
     app.register_blueprint(expenses_bp, url_prefix='/api')
+    app.register_blueprint(deposits_bp, url_prefix='/api')
+    app.register_blueprint(todos_bp, url_prefix='/api')
+    app.register_blueprint(budgets_bp, url_prefix='/api')
+    app.register_blueprint(projects_bp, url_prefix='/api')
 
     return app
 

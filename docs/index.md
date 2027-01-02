@@ -1,6 +1,6 @@
 # 智慧管理中心 (Echo) 知识库
 
-> 最后更新：2026-12-31
+> 最后更新：2027-01-02
 
 ## 快速导航
 
@@ -19,6 +19,11 @@
 - [[modules/articles]] - 文章模块
 - [[modules/kiwi-sales]] - 猕猴桃销售（含订单来源）
 - [[modules/expenses]] - 记账模块
+- [收支、预算、存款、待办与项目模块接口及数据模型](ARCHITECTURE.md#二模块与接口)
+
+### 版本与发布
+- [版本历史](../VERSION.md)
+- [发布说明](../RELEASE_NOTES.md)
 
 ### 决策记录
 - [[decisions/001-use-flask]] - 选择 Flask 框架
@@ -40,7 +45,7 @@
 | 属性 | 值 |
 |------|-----|
 | 项目名称 | 智慧管理中心 (Echo) |
-| 版本 | v2.6.17 |
+| 版本 | v2.8.0 |
 | 技术栈 | Flask + Vanilla JS + SQLite |
 | 主要文件 | `app.py`, `static/index.html` |
 

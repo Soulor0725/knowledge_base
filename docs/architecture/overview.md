@@ -1,13 +1,13 @@
 # 系统架构
 
-> 对应版本：v2.6.17（2026-12-31），详细说明见 [[ARCHITECTURE]]。
+> 对应版本：v2.8.0（2027-01-02），详细说明见 [[ARCHITECTURE]]。
 
 ## 整体架构
 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                    Frontend (SPA)                        │
-│              static/index.html (6900+ 行)                │
+│              static/index.html (单文件 SPA)              │
 │         Vanilla JS + EasyMDE + highlight.js              │
 └─────────────────────────────────────────────────────────┘
                            │
@@ -17,11 +17,14 @@
 │                    Backend (Flask)                        │
 │         app.py (入口) + routes/ (路由模块)                │
 ├─────────────────────────────────────────────────────────┤
-│  routes/auth.py      │ 认证模块 (169行)                  │
-│  routes/articles.py  │ 文章+分类+统计+上传 (500行)        │
-│  routes/kiwi_sales.py│ 猕猴桃销售 (512行)                │
-│  routes/overtime.py  │ 加班记录 (309行)                  │
-│  routes/expenses.py  │ 记账模块含导入导出 (591行)         │
+│  routes/auth.py      │ 认证模块                          │
+│  routes/articles.py  │ 知识库、分类、统计与上传          │
+│  routes/kiwi_sales.py│ 猕猴桃销售与区域报表              │
+│  routes/expenses.py  │ 收支记录与导入导出                │
+│  routes/deposits.py  │ 定期存款与到期通知                │
+│  routes/todos.py     │ 待办与逾期提醒                    │
+│  routes/budgets.py   │ 月度预算                          │
+│  routes/projects.py  │ 项目阶段与年度统计                │
 ├─────────────────────────────────────────────────────────┤
 │  auth_utils.py       │ JWT token 管理 (63行)             │
 │  utils.py            │ 通用工具函数 (99行)               │
@@ -55,9 +58,9 @@ cache.py       ← routes/articles.py
 
 ```
 knowledge_base/
-├── app.py              # 入口 (213行)
+├── app.py              # Flask 应用工厂、指标与启动保护
 ├── config.py           # 配置常量
-├── db.py               # 数据库管理 (255行)
+├── db.py               # 数据库连接、初始化与迁移
 ├── auth_utils.py       # 认证工具
 ├── utils.py            # 通用工具函数
 ├── cache.py            # 缓存系统
@@ -66,10 +69,13 @@ knowledge_base/
 │   ├── auth.py         # 认证路由
 │   ├── articles.py     # 文章路由
 │   ├── kiwi_sales.py   # 猕猴桃销售路由
-│   ├── overtime.py     # 加班记录路由
-│   └── expenses.py     # 记账路由（含 CSV 导出/导入）
+│   ├── expenses.py     # 收支路由（含 CSV 导出/导入）
+│   ├── deposits.py     # 定期存款与通知
+│   ├── todos.py        # 待办与项目阶段关联
+│   ├── budgets.py      # 预算
+│   └── projects.py     # 项目管理与年度报表
 ├── static/
-│   └── index.html      # 前端 SPA（6900+ 行）
+│   └── index.html      # 前端 SPA
 ├── docs/               # 项目文档 / Obsidian 知识库
 ├── tests/              # 测试文件（含 test_expense_import.py）
 └── requirements.txt    # 依赖
@@ -95,22 +101,13 @@ knowledge_base/
        │ 1:N
        ▼
 ┌──────────────────────────────────────────────────────┐
-│                    业务表                              │
-├──────────────┬──────────────┬──────────────┬─────────┤
-│   articles   │  kiwi_sales  │   overtime   │ expenses│
-├──────────────┼──────────────┼──────────────┼─────────┤
-│ id (PK)      │ id (PK)      │ id (PK)      │ id (PK) │
-│ title         │ customer_name│ overtime_type│ category│
-│ content       │ phone        │ date         │ amount  │
-│ category      │ address      │ start_time   │ remark  │
-│ tags          │ order_date   │ end_time     │ date    │
-│ views         │ status       │ duration     │         │
-│ is_favorite   │ tracking_no  │ remark       │         │
-│ is_draft      │ remark       │              │         │
-│ user_id (FK)  │ quantity     │ user_id (FK) │user_id  │
-│               │ payment_amt  │              │(FK)     │
-│               │ user_id (FK) │              │         │
-└──────────────┴──────────────┴──────────────┴─────────┘
+│                     业务表                             │
+├───────────────────────────────────────────────────────┤
+│ articles / categories / kiwi_sales / expenses          │
+│ deposits / notifications / todos / budgets             │
+│ projects / project_stages                              │
+│ 所有业务数据均以 user_id 隔离                          │
+└───────────────────────────────────────────────────────┘
 ```
 
 ### 索引策略
@@ -119,8 +116,9 @@ knowledge_base/
 |----|------|------|
 | articles | user_id, updated_at, (user_id,category) | 列表查询优化 |
 | kiwi_sales | user_id, (user_id,created_at) | 列表查询优化 |
-| overtime | user_id, date, UNIQUE(user_id,date) | 唯一性约束 |
 | expenses | user_id, date, category | 筛选和统计优化 |
+| todos | user_id, due_date, status | 用户待办与到期查询 |
+| projects / project_stages | user_id, project_id, stage_key | 项目阶段查询 |
 
 ## 技术栈
 
@@ -168,11 +166,17 @@ knowledge_base/
 - 必须提供客户名、电话、地址、接单日期及有效支付金额；订单按当前用户追加，无效行跳过并返回行号与原因
 - 限制单文件 10MB、每次最多 10000 行；导出序号忽略，规格列对应 `remark`
 
-## 测试与持续集成（v2.6.17）
+## v2.8.0 管理模块
+
+- 收支记录同时支持收入/支出、筛选、汇总及 CSV 导入导出；预算按月统计总预算和分类预算。
+- 定期存款支持访问密码、预计利息、支取与到期提醒；待办支持逾期提醒及项目/阶段关联。
+- 项目阶段可跟踪案例、脚本、Bug 数和进度，并提供年度统计导出。
+
+## 测试与持续集成（v2.8.0）
 
 - pytest 使用临时 SQLite 数据库和 Flask test client，默认不要求运行本地服务
 - `.github/workflows/python-tests.yml` 在 push 和 pull request 时运行全量 pytest
-- 最近全量验证：105 项通过
+- 测试使用临时 SQLite 数据库，不读写本地日常数据库。
 
 ## 相关文档
 - [[decisions/001-use-flask]] - 选择 Flask

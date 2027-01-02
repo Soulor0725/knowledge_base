@@ -8,13 +8,29 @@ from datetime import datetime, timezone
 from flask import request, jsonify, g, Response, stream_with_context
 from routes import kiwi_sales_bp
 from db import get_db
-from utils import safe_get_json, safe_commit, clamp_pagination, validate_date, year_to_range, fetchall_dicts, sanitize_csv_field
+from utils import (safe_get_json, safe_commit, clamp_pagination, validate_date,
+                   year_to_range, fetchall_dicts, sanitize_csv_field, encode_gbk,
+                   attachment_content_disposition)
 from auth_utils import login_required
 
 logger = logging.getLogger(__name__)
 
 MAX_IMPORT_BYTES = 10 * 1024 * 1024
 MAX_IMPORT_ROWS = 10000
+MAX_EXPORT_IDS = 500
+MAX_QUANTITY = 1_000_000_000
+MAX_PAYMENT_AMOUNT = 1e12
+
+
+def _year_filter_arg():
+    """解析可选的 year 查询参数，返回 (SQL 过滤片段, 参数列表, 错误响应)。"""
+    year = request.args.get('year', '', type=str).strip()
+    if not year:
+        return '', [], None
+    yr_start, yr_end = year_to_range(year)
+    if not (yr_start and yr_end):
+        return None, None, (jsonify({'error': '年份参数不合法'}), 400)
+    return 'AND order_date >= ? AND order_date < ?', [yr_start, yr_end], None
 
 _IMPORT_HEADER_ALIASES = {
     '客户名': 'customer_name', '客户': 'customer_name', 'customer_name': 'customer_name', 'customer': 'customer_name',
@@ -126,23 +142,38 @@ def _parse_import_amount(value):
     return round(amount, 2)
 
 
+def _str_field(data, key, default=''):
+    value = data.get(key, default)
+    if value is None:
+        return ''
+    if not isinstance(value, str):
+        return None
+    return value.strip()
+
+
 def _validate_kiwi_sale_data(data):
     """Validate kiwi sale input. Returns (error_tuple_or_None, validated_fields_or_None)."""
-    customer_name = data.get('customer_name', '').strip()
+    customer_name = _str_field(data, 'customer_name')
+    if customer_name is None:
+        return (jsonify({'error': '客户名格式不正确'}), 400), None
     if not customer_name:
         return (jsonify({'error': '客户名不能为空'}), 400), None
     if len(customer_name) > 50:
         return (jsonify({'error': '客户名不能超过50个字符'}), 400), None
 
     # 电话校验
-    phone = data.get('phone', '').strip()
+    phone = _str_field(data, 'phone')
+    if phone is None:
+        return (jsonify({'error': '电话号码格式不正确'}), 400), None
     if not phone:
         return (jsonify({'error': '电话号码不能为空'}), 400), None
     if not phone.isdigit() or len(phone) != 11:
         return (jsonify({'error': '请输入有效的11位手机号码'}), 400), None
 
     # 地址校验
-    address = data.get('address', '').strip()
+    address = _str_field(data, 'address')
+    if address is None:
+        return (jsonify({'error': '收货地址格式不正确'}), 400), None
     if not address:
         return (jsonify({'error': '收货地址不能为空'}), 400), None
     if len(address) > 200:
@@ -150,49 +181,70 @@ def _validate_kiwi_sale_data(data):
 
     # 接单日期校验
     order_date = data.get('order_date')
-    if not order_date:
-        return (jsonify({'error': '接单日期不能为空'}), 400), None
+    if not isinstance(order_date, str) or not order_date.strip():
+        if order_date is None or order_date == '':
+            return (jsonify({'error': '接单日期不能为空'}), 400), None
+        return (jsonify({'error': '接单日期格式错误，请使用YYYY-MM-DD'}), 400), None
+    order_date = order_date.strip()
     date_err = validate_date(order_date, '接单日期')
     if date_err:
         return date_err
 
     # 发货日期校验
     ship_date = data.get('ship_date', '')
-    if ship_date and ship_date < order_date:
-        return (jsonify({'error': '发货日期不能早于接单日期'}), 400), None
+    if ship_date is not None and not isinstance(ship_date, str):
+        return (jsonify({'error': '发货日期格式错误，请使用YYYY-MM-DD'}), 400), None
+    ship_date = (ship_date or '').strip()
+    if ship_date:
+        date_err = validate_date(ship_date, '发货日期')
+        if date_err:
+            return date_err
+        if ship_date < order_date:
+            return (jsonify({'error': '发货日期不能早于接单日期'}), 400), None
 
     # 运单号校验
-    tracking_number = data.get('tracking_number', '').strip()
+    tracking_number = _str_field(data, 'tracking_number')
+    if tracking_number is None:
+        return (jsonify({'error': '运单号格式不正确'}), 400), None
     if tracking_number and len(tracking_number) > 50:
         return (jsonify({'error': '运单号不能超过50个字符'}), 400), None
 
     # 备注校验
-    remark = data.get('remark', '').strip()
+    remark = _str_field(data, 'remark')
+    if remark is None:
+        return (jsonify({'error': '备注格式不正确'}), 400), None
     if remark and len(remark) > 50:
         return (jsonify({'error': '备注不能超过50个字符'}), 400), None
 
     # 数量校验
     quantity = data.get('quantity', 0)
-    if not isinstance(quantity, int) or quantity < 0:
-        return (jsonify({'error': '数量必须是正整数'}), 400), None
+    if (isinstance(quantity, bool) or not isinstance(quantity, int)
+            or quantity < 0 or quantity > MAX_QUANTITY):
+        return (jsonify({'error': '数量必须是0~1000000000之间的整数'}), 400), None
 
     # 支付金额校验
     payment_amount = data.get('payment_amount', 0.00)
+    if isinstance(payment_amount, bool):
+        return (jsonify({'error': '支付金额必须是数字'}), 400), None
     try:
         payment_amount = float(payment_amount)
         if not math.isfinite(payment_amount) or payment_amount < 0:
             return (jsonify({'error': '支付金额不能为负数'}), 400), None
+        if payment_amount > MAX_PAYMENT_AMOUNT:
+            return (jsonify({'error': '支付金额过大'}), 400), None
         payment_amount = round(payment_amount, 2)
     except (ValueError, TypeError):
         return (jsonify({'error': '支付金额必须是数字'}), 400), None
 
     # 状态校验
-    status = data.get('status', '未发货')
-    if status not in ['已发货', '未发货']:
+    status = _str_field(data, 'status', '未发货')
+    if status is None or status not in ['已发货', '未发货']:
         return (jsonify({'error': '状态必须是已发货或未发货'}), 400), None
 
     # 销售人校验
-    salesperson = data.get('salesperson', '').strip()
+    salesperson = _str_field(data, 'salesperson')
+    if salesperson is None:
+        return (jsonify({'error': '销售人格式不正确'}), 400), None
     if salesperson and len(salesperson) > 20:
         return (jsonify({'error': '销售人不能超过20个字符'}), 400), None
 
@@ -223,10 +275,10 @@ def get_kiwi_sales():
     offset = (page - 1) * page_size
     
     # 搜索参数
-    customer = request.args.get('customer', '', type=str)
-    phone = request.args.get('phone', '', type=str)
-    year = request.args.get('year', '', type=str)
-    status = request.args.get('status', '', type=str)
+    customer = request.args.get('customer', '', type=str).strip()
+    phone = request.args.get('phone', '', type=str).strip()
+    year = request.args.get('year', '', type=str).strip()
+    status = request.args.get('status', '', type=str).strip()
     tracking = request.args.get('tracking', '', type=str)
     salesperson = request.args.get('salesperson', '', type=str)
     address = request.args.get('address', '', type=str)
@@ -247,9 +299,10 @@ def get_kiwi_sales():
     
     if year:
         yr_start, yr_end = year_to_range(year)
-        if yr_start and yr_end:
-            conditions.append("order_date >= ? AND order_date < ?")
-            params.extend([yr_start, yr_end])
+        if not (yr_start and yr_end):
+            return jsonify({'error': '年份参数不合法'}), 400
+        conditions.append("order_date >= ? AND order_date < ?")
+        params.extend([yr_start, yr_end])
     
     if status:
         conditions.append('status = ?')
@@ -415,16 +468,9 @@ def get_kiwi_sales_report():
         request.args.get('page_size', 5, type=int))
     
     # 获取年份筛选参数
-    year = request.args.get('year', '', type=str)
-    
-    # 构建年份筛选条件
-    year_filter = ''
-    year_params = []
-    if year:
-        yr_start, yr_end = year_to_range(year)
-        if yr_start and yr_end:
-            year_filter = 'AND order_date >= ? AND order_date < ?'
-            year_params = [yr_start, yr_end]
+    year_filter, year_params, year_err = _year_filter_arg()
+    if year_err:
+        return year_err
     
     # 先获取所有客户数据进行分组计算，按最新接单日期倒序排列
     cursor.execute(f'''
@@ -551,16 +597,9 @@ def get_order_source():
     cursor = db.cursor()
     
     # 获取年份筛选参数
-    year = request.args.get('year', '', type=str)
-    
-    # 构建年份筛选条件
-    year_filter = ''
-    year_params = []
-    if year:
-        yr_start, yr_end = year_to_range(year)
-        if yr_start and yr_end:
-            year_filter = 'AND order_date >= ? AND order_date < ?'
-            year_params = [yr_start, yr_end]
+    year_filter, year_params, year_err = _year_filter_arg()
+    if year_err:
+        return year_err
     
     # 按销售人分组统计数量、规格、总金额、订单数
     cursor.execute(f'''
@@ -620,17 +659,22 @@ def export_kiwi_sales():
             ids = data.get('ids', [])
             if not ids:
                 return jsonify({'error': 'ids不能为空'}), 400
-            if not all(isinstance(i, int) for i in ids):
+            if not isinstance(ids, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
                 return jsonify({'error': 'ids必须为整数列表'}), 400
+            if len(ids) > MAX_EXPORT_IDS:
+                return jsonify({'error': f'单次最多导出 {MAX_EXPORT_IDS} 条记录'}), 400
             placeholders = ','.join(['?'] * len(ids))
             params = list(ids) + [g.user_id]
             cursor.execute(f'''SELECT id, customer_name, phone, address, order_date, status, tracking_number, remark, quantity, payment_amount, salesperson 
                               FROM kiwi_sales WHERE id IN ({placeholders}) AND user_id = ? ORDER BY created_at DESC''', params)
         else:
-            customer = request.args.get('customer', '', type=str)
-            phone = request.args.get('phone', '', type=str)
-            year = request.args.get('year', '', type=str)
-            status = request.args.get('status', '', type=str)
+            customer = request.args.get('customer', '', type=str).strip()
+            phone = request.args.get('phone', '', type=str).strip()
+            year = request.args.get('year', '', type=str).strip()
+            status = request.args.get('status', '', type=str).strip()
+            tracking = request.args.get('tracking', '', type=str).strip()
+            salesperson = request.args.get('salesperson', '', type=str).strip()
+            address = request.args.get('address', '', type=str).strip()
             conditions = ['user_id = ?']
             params = [g.user_id]
             if customer:
@@ -641,12 +685,22 @@ def export_kiwi_sales():
                 params.append(f'%{phone}%')
             if year:
                 yr_start, yr_end = year_to_range(year)
-                if yr_start and yr_end:
-                    conditions.append("order_date >= ? AND order_date < ?")
-                    params.extend([yr_start, yr_end])
+                if not (yr_start and yr_end):
+                    return jsonify({'error': '年份参数不合法'}), 400
+                conditions.append("order_date >= ? AND order_date < ?")
+                params.extend([yr_start, yr_end])
             if status:
                 conditions.append('status = ?')
                 params.append(status)
+            if tracking:
+                conditions.append('tracking_number LIKE ?')
+                params.append(f'%{tracking}%')
+            if salesperson:
+                conditions.append('salesperson LIKE ?')
+                params.append(f'%{salesperson}%')
+            if address:
+                conditions.append('address LIKE ?')
+                params.append(f'%{address}%')
             where_clause = 'WHERE ' + ' AND '.join(conditions)
             cursor.execute(f'''SELECT id, customer_name, phone, address, order_date, status, tracking_number, remark, quantity, payment_amount, salesperson 
                               FROM kiwi_sales {where_clause} ORDER BY created_at DESC LIMIT 10000''', params)
@@ -674,19 +728,22 @@ def export_kiwi_sales():
             ])
 
         date_str = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M')
+        fallback_filename = f'kiwi_sales_export_{date_str}.csv'
         if request.method == 'POST':
             safe_filename = f"kiwi_sales_selected_{date_str}.csv"
         else:
             suffix = ''
             if customer:
-                suffix += f"_{customer}"
+                safe_customer = re.sub(r'[\\/:*?"<>|\r\n]+', '_', customer)[:30]
+                suffix += f"_{safe_customer}"
             if year:
                 suffix += f"_{year}year"
             safe_filename = f"kiwi_sales{suffix}_{date_str}.csv"
         
-        csv_bytes = output.getvalue().encode('gbk')
+        csv_bytes = encode_gbk(output.getvalue())
         response = Response(csv_bytes, mimetype='text/csv;charset=gbk')
-        response.headers['Content-Disposition'] = f"attachment; filename=\"safe_filename\"; filename*=UTF-8''{safe_filename}"
+        response.headers['Content-Disposition'] = attachment_content_disposition(
+            safe_filename, fallback=fallback_filename)
         return response
     except Exception as e:
         logger.warning('export_kiwi_sales failed: %s', e)
@@ -699,8 +756,9 @@ def download_kiwi_sales_import_template():
     output = io.StringIO()
     writer = csv.writer(output, lineterminator='\r\n')
     writer.writerow(['序号', '客户名', '电话', '地址', '接单日期', '状态', '运单号', '规格', '数量', '支付金额', '销售人'])
-    response = Response(output.getvalue().encode('gbk'), mimetype='text/csv;charset=gbk')
-    response.headers['Content-Disposition'] = 'attachment; filename="kiwi_sales_import_template.csv"'
+    response = Response(encode_gbk(output.getvalue()), mimetype='text/csv;charset=gbk')
+    response.headers['Content-Disposition'] = attachment_content_disposition(
+        'kiwi_sales_import_template.csv', fallback='kiwi_sales_import_template.csv')
     return response
 
 
@@ -960,14 +1018,10 @@ def get_kiwi_sales_region_report():
     db = get_db()
     cursor = db.cursor()
 
-    year = request.args.get('year', '', type=str)
-    year_filter = ''
-    year_params = []
-    if year:
-        yr_start, yr_end = year_to_range(year)
-        if yr_start and yr_end:
-            year_filter = 'AND order_date >= ? AND order_date < ?'
-            year_params = [yr_start, yr_end]
+    year = request.args.get('year', '', type=str).strip()
+    year_filter, year_params, year_err = _year_filter_arg()
+    if year_err:
+        return year_err
 
     # 查询当年所有订单的地址与数量
     cursor.execute(f'''

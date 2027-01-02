@@ -1,13 +1,13 @@
 # 智慧管理中心 (Smart Management Center)
 
-一个基于 Flask 和 JavaScript 的综合管理系统，包含个人知识库、猕猴桃销售管理和消费记录管理功能。
+一个基于 Flask 和 JavaScript 的综合管理系统，包含个人知识库、猕猴桃销售、收支与预算、定期存款、待办及项目管理功能。
 
 
 ## 当前版本
 
-**v2.6.17**
+**v2.8.0**
 
-> 新增「订单分布」按省/市统计并按每页 5 条分页下钻；「订单来源」改版为按销售人列表（数量/5斤装/10斤装/总金额）；版本历史见 [VERSION.md](VERSION.md)。
+> 新增收支、预算、定期存款与到期提醒、待办及项目管理；版本历史见 [VERSION.md](VERSION.md)。
 
 ## ✨ 功能特性
 
@@ -80,6 +80,19 @@
   - 逐行校验分类白名单、金额与日期，非法行跳过并提示行号与原因
   - 单文件最大 10MB、单次最多 10000 条；追加写入，不覆盖已有记录
 
+### 💰 收支与预算
+- 收支记录统一管理收入和支出，支持分类、日期筛选、统计及 CSV 导入导出
+- 月度预算支持总预算和分类预算，并展示实际支出、收入与结余
+
+### 🏦 定期存款
+- 记录定期存款、利率、期限、到期日和预计利息，支持续存状态及支取
+- 可设置模块访问密码，并提供到期提醒和站内通知
+
+### ✅ 待办与项目管理
+- 待办支持优先级、截止日期、逾期提醒、状态筛选及分页
+- 待办可关联项目和项目阶段；项目阶段跟踪案例、脚本、Bug 数及完成进度
+- 项目支持年度统计与 CSV 导出，归档项目按归档年份统计
+
 ## 🛠️ 技术栈
 
 - **后端**：Python Flask（Blueprint 模块化架构）
@@ -92,7 +105,7 @@
 - **图标**：Font Awesome 4.7.0（本地）
 - **字体**：Inter（本地，5 weights）
 - **知识库**：Obsidian
-- **测试**：pytest + requests（接口测试）、Playwright（浏览器 E2E）
+- **测试**：pytest + Flask test client、Playwright（浏览器 E2E）
 - **离线运行**：所有静态资源本地化，无需外网
 
 ## 📦 安装步骤
@@ -263,9 +276,13 @@ auto_start.bat
 ├─────────────────────────────────────────────────────────────┤
 │ 路由蓝图（routes/，统一挂载 /api，认证蓝图挂载 /api/auth）     │
 │  auth.py       注册、登录、个人资料、修改密码                 │
-│  articles.py   文章、分类、标签、收藏、图片上传、本月事项导出  │
-│  kiwi_sales.py 销售订单、销售报表、订单来源、CSV 导出          │
-│  expenses.py   消费记录、多维统计、CSV 导出与导入              │
+│  articles.py   文章、分类、标签、收藏、图片上传、事项统计      │
+│  kiwi_sales.py 销售订单、销售报表、订单来源、CSV 导入导出      │
+│  expenses.py   收支记录、多维统计、CSV 导入导出                │
+│  deposits.py   定期存款、访问保护、到期与逾期待办通知          │
+│  todos.py      待办 CRUD、筛选、分页及项目阶段关联             │
+│  budgets.py    月度总预算/分类预算与收支汇总                   │
+│  projects.py   项目阶段、进度、年度报表与 CSV 导出             │
 ├─────────────────────────────────────────────────────────────┤
 │ 共享层（被路由复用，无循环依赖）                              │
 │  auth_utils.py JWT 生成/校验 + login_required + token_version │
@@ -279,7 +296,7 @@ auto_start.bat
 ┌─────────────────────────────────────────────────────────────┐
 │ 数据层：SQLite WAL（knowledge_base.db）+ static/uploads/      │
 │ 用户隔离：users → articles / categories / kiwi_sales /        │
-│           expenses                                             │
+│           expenses / deposits / todos / budgets / projects     │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -310,12 +327,16 @@ knowledge_base/
 ├── auth_utils.py              # JWT 生成/解码、token_version、login_required
 ├── utils.py                   # 分页/日期/JSON/安全提交/CSV 清洗等通用工具
 ├── cache.py                   # 线程安全内存缓存
-├── routes/                    # 路由模块（4 个 Blueprint，挂载到 /api）
+├── routes/                    # 路由模块（8 个 Blueprint，挂载到 /api）
 │   ├── __init__.py            # 蓝图定义与模块导入
 │   ├── auth.py                # 认证：注册/登录/资料/修改密码
 │   ├── articles.py            # 文章/分类/标签/收藏/上传/本月事项统计与导出
 │   ├── kiwi_sales.py          # 销售订单/报表/订单来源/CSV 导出与导入
-│   └── expenses.py            # 消费记录/多维统计/CSV 导出与导入
+│   ├── expenses.py            # 收支记录/多维统计/CSV 导出与导入
+│   ├── deposits.py            # 定期存款/访问保护/到期通知
+│   ├── todos.py               # 待办/逾期提醒/项目阶段关联
+│   ├── budgets.py             # 月度总预算与分类预算
+│   └── projects.py            # 项目阶段/年度统计/CSV 导出
 ├── static/
 │   ├── index.html             # 前端单文件 SPA（~6900 行）
 │   ├── favicon.ico
@@ -370,8 +391,8 @@ knowledge_base/
 
 ## 📝 版本历史
 
-完整版本历史请查看 [VERSION.md](VERSION.md)（v1.0.0 → v2.6.17）。
-发布说明（v2.1.0 → v2.2.1）另见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
+完整版本历史请查看 [VERSION.md](VERSION.md)（v1.0.0 → v2.8.0）。
+近期发布说明见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
 ## 🔧 配置说明
 

@@ -107,6 +107,7 @@ def app(tmp_path_factory):
         'SECRET_KEY': 'echo-pytest-secret-key-with-at-least-32-bytes',
     })
     yield application
+    db.close_db_keeper()
     db.DATABASE = original_database
 
 
@@ -159,6 +160,33 @@ def temp_expense(auth, client):
     expense_id = response.json()['id']
     yield expense_id
     client.delete(f'/api/expenses/{expense_id}', headers=auth)
+
+
+@pytest.fixture
+def deposit_auth(auth, client):
+    response = client.post('/api/deposits/security/set-password', headers=auth,
+                           json={'password': 'Test1234'})
+    assert response.status_code == 201, response.text
+    return {**auth, 'X-Deposit-Unlock': response.json()['token']}
+
+
+@pytest.fixture
+def temp_deposit(deposit_auth, client):
+    from datetime import date, timedelta
+    today = date.today()
+    response = client.post('/api/deposits', headers=deposit_auth, json={
+        'bank_name': 'Temp Bank',
+        'principal': 10000,
+        'interest_rate': 2.0,
+        'start_date': today.isoformat(),
+        'maturity_date': (today + timedelta(days=90)).isoformat(),
+        'term_months': 3,
+        'remind_days': 7,
+    })
+    assert response.status_code == 201, response.text
+    deposit_id = response.json()['id']
+    yield deposit_id
+    client.delete(f'/api/deposits/{deposit_id}', headers=deposit_auth)
 
 
 @pytest.fixture

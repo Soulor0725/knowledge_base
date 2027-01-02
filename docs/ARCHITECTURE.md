@@ -1,6 +1,6 @@
 # 智慧管理中心（Echo）- 项目架构说明
 
-> 对应版本：**v2.6.17**（2026-12-31）
+> 对应版本：**v2.8.0**（2027-01-02）
 >
 > 本文档描述当前代码的真实分层、模块边界、数据流、安全约束与测试体系，作为开发与部署的架构参考。
 
@@ -22,8 +22,8 @@
 │  安全响应头 / 请求耗时日志 / Prometheus 指标 / /api/health     │
 ├─────────────────────────────────────────────────────────────┤
 │ 路由蓝图（routes/，均挂载 /api，auth_bp 挂载 /api/auth）      │
-│  auth.py / articles.py / kiwi_sales.py / overtime.py /        │
-│  expenses.py                                                │
+│  auth.py / articles.py / kiwi_sales.py / expenses.py /       │
+│  deposits.py / todos.py / budgets.py / projects.py           │
 ├─────────────────────────────────────────────────────────────┤
 │ 共享能力层                                                  │
 │  auth_utils.py（JWT + token_version + login_required）        │
@@ -54,7 +54,7 @@
 | 数据库 | SQLite 3（WAL 模式） | 单文件数据库，`sqlite3.Row` 按列名访问 |
 | 认证 | PyJWT（HS256）+ passlib（PBKDF2-SHA256） | 7 天有效期，`token_version` 主动失效旧 token |
 | 监控 | prometheus_client、apache-skywalking（可选） | `/metrics` 暴露指标；OAP 不可达时跳过 agent |
-| 测试 | pytest + requests、Playwright（可选 E2E） | 接口测试直接访问本地运行服务 |
+| 测试 | pytest + Flask test client、Playwright（可选 E2E） | 使用临时 SQLite 数据库隔离测试数据 |
 
 ### 1.3 分层与依赖方向
 
@@ -64,7 +64,7 @@ db.py     ──▶ auth_utils.py / routes/*
 auth_utils.py ─▶ routes/*
 utils.py  ──▶ routes/*
 cache.py  ──▶ routes/articles.py
-routes/__init__.py 定义 5 个 Blueprint，并导入各路由模块注册端点
+routes/__init__.py 定义 8 个 Blueprint，并导入各路由模块注册端点
 app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理与指标
 ```
 
@@ -79,8 +79,11 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 | 认证 | `routes/auth.py` | `/api/auth` | `POST /register`、`POST /login`、`GET/PUT /me`、`POST /change-password` |
 | 知识库 | `routes/articles.py` | `/api` | `/articles` CRUD、`/articles/batch-delete`、`/articles/navigate`、`/articles/:id/favorite`、`/categories`、`/tags`、`/stats`、`/upload`、`/articles/monthly-summary`、`/articles/monthly-summary/export` |
 | 猕猴桃销售 | `routes/kiwi_sales.py` | `/api` | `/kiwi-sales` CRUD、`/kiwi-sales/batch-delete`、`/kiwi-sales-report`、`/kiwi-order-source`、`/kiwi-sales-region-report`、`/kiwi-sales/export`（GET/POST）、`/kiwi-sales/import-template`（GET）、`/kiwi-sales/import`（POST） |
-| 加班记录 | `routes/overtime.py` | `/api` | `/overtime` CRUD、`/overtime/batch-delete`、`/overtime/stats`、`/overtime/stats/monthly` |
-| 消费记录 | `routes/expenses.py` | `/api` | `/expenses` CRUD、`/expenses/batch-delete`、`/expenses/stats`、`/expenses/today`、`/expenses/stats/monthly`、`/expenses/stats/monthly-by-category`、`/expenses/stats/daily`、`/expenses/stats/category-trend`、`/expenses/export`（GET/POST）、`/expenses/import`（POST） |
+| 收支记录 | `routes/expenses.py` | `/api` | `/expenses` CRUD、类型筛选、统计汇总、CSV 导入导出 |
+| 定期存款与通知 | `routes/deposits.py` | `/api` | `/deposits` CRUD、支取、访问密码、`/notifications` 查询与已读 |
+| 待办 | `routes/todos.py` | `/api` | `/todos` CRUD、状态切换、优先级/截止日期筛选、项目阶段关联 |
+| 预算 | `routes/budgets.py` | `/api` | `/budgets` CRUD、月度总预算/分类预算与收支汇总 |
+| 项目 | `routes/projects.py` | `/api` | `/projects` CRUD、阶段更新、年度报表与 CSV 导出 |
 
 基础设施端点：`GET /`（SPA）、`GET /favicon.ico`、`GET /api/health`（数据库探活 + 应用版本号 `version`）、`GET /metrics`（Prometheus）。
 
@@ -134,6 +137,12 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 | `kiwi_sales` | 销售订单（客户、电话、地址、规格、数量、金额、状态、运单号等） | `user_id` |
 | `overtime_records` | 加班类型、日期、起止时间、时长、备注，同日唯一 | `user_id` |
 | `expenses` | 消费分类、金额、日期、备注 | `user_id` |
+| `todos` | 待办标题、描述、优先级、截止时间及项目阶段关联 | `user_id` |
+| `budgets` | 月度总预算或分类预算 | `user_id` |
+| `deposits` | 定期存款本金、利率、起止日期、状态 | `user_id` |
+| `notifications` | 存款到期和待办逾期通知及已读状态 | `user_id` |
+| `projects` | 项目基本信息及归档状态 | `user_id` |
+| `project_stages` | 项目阶段时间、案例/脚本/Bug 数与完成情况 | `user_id` |
 
 关系：`users 1:N` 所有业务表，外键 `user_id → users(id)`，连接启用 `PRAGMA foreign_keys = ON`。
 
@@ -165,7 +174,7 @@ app.py    ──▶ 导入蓝图并统一注册，装配中间件、错误处理
 
 ### 6.1 监控指标
 
-- `GET /metrics` 暴露：`http_requests_total{method,endpoint,status}`、`http_request_duration_seconds`、`db_query_duration_seconds`、`active_requests`、`app_info{version,environment}`（当前版本 `2.6.17`）。
+- `GET /metrics` 暴露：`http_requests_total{method,endpoint,status}`、`http_request_duration_seconds`、`db_query_duration_seconds`、`active_requests`、`app_info{version,environment}`（当前版本 `2.8.0`）；设置 `METRICS_TOKEN` 后需提供 Bearer Token。
 - 版本号单一来源：`config.APP_VERSION` 同时供 `/api/health` 的 `version` 字段、Prometheus `app_info` 与前端页头「Echo」旁的版本徽标使用；新增版本只需修改该常量并同步文档。
 - 慢请求（>1s）记录 warning 日志；响应头 `X-Response-Time` 返回耗时。
 - SkyWalking：`SKYWALKING_ENABLED=0/1` 强制关闭/开启；未设置时先探测 `SKYWALKING_BACKEND`（默认 `127.0.0.1:11800`）是否可达，不可达则静默跳过。
@@ -205,13 +214,16 @@ knowledge_base/
 ├── auth_utils.py          # JWT、token_version、login_required
 ├── utils.py               # 校验/分页/CSV/JSON/安全提交
 ├── cache.py               # 线程安全缓存
-├── routes/                # 5 个蓝图路由模块
+├── routes/                # 8 个蓝图路由模块
 │   ├── __init__.py
 │   ├── auth.py
 │   ├── articles.py
 │   ├── kiwi_sales.py
-│   ├── overtime.py
-│   └── expenses.py
+│   ├── expenses.py
+│   ├── deposits.py
+│   ├── todos.py
+│   ├── budgets.py
+│   └── projects.py
 ├── static/
 │   ├── index.html         # 单文件 SPA
 │   ├── vendor/            # 本地 CSS/JS/字体
@@ -231,8 +243,8 @@ knowledge_base/
 - [[modules/auth]] - 认证模块
 - [[modules/articles]] - 文章模块
 - [[modules/kiwi-sales]] - 猕猴桃销售模块
-- [[modules/overtime]] - 加班记录模块
 - [[modules/expenses]] - 记账模块
+- `routes/deposits.py` / `routes/todos.py` / `routes/budgets.py` / `routes/projects.py` - v2.8.0 新增业务模块
 - [[decisions/001-use-flask]] - 选择 Flask 框架
 - [[decisions/002-sqlite-choice]] - 选择 SQLite
 - [[ALIYUN_DEPLOY]] - 阿里云部署指南
